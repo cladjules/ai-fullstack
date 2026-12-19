@@ -1,0 +1,4 @@
+interface:
+  display_name: "Coding"
+  short_description: "Implement, debug, and refactor production code"
+  default_prompt: "Use $coding to implement this change."

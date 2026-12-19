@@ -1,0 +1,4 @@
+interface:
+  display_name: "Dependency Triage"
+  short_description: "Triage Dependabot alerts into fix or acceptance PRs; manual runs add routine updates"
+  default_prompt: "Use $dependency-triage to triage these dependency findings."

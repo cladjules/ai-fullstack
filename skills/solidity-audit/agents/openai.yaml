@@ -1,0 +1,4 @@
+interface:
+  display_name: "Solidity Audit"
+  short_description: "Threat-model and audit Solidity smart contracts"
+  default_prompt: "Use $solidity-audit to audit these contracts."

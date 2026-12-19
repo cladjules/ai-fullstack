@@ -1,0 +1,4 @@
+interface:
+  display_name: "Error Triage"
+  short_description: "Read the latest production errors, group them by cause, and fix, advise, or add the missing alarm"
+  default_prompt: "Use $error-triage to triage the latest production errors."

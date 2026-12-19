@@ -1,0 +1,4 @@
+interface:
+  display_name: "Release"
+  short_description: "Version, write notes, tag, and publish a release"
+  default_prompt: "Use $release to prepare a release."

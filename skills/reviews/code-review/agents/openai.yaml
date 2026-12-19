@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Review"
+  short_description: "Review code changes with security, performance, and test depth"
+  default_prompt: "Use $code-review to review the current changes."

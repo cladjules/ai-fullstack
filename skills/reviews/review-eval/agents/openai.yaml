@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Eval"
+  short_description: "Learn from what agent PRs shipped and reviewers caught, and propose replayed skill changes"
+  default_prompt: "Use $review-eval to score the agents from recent pull-request feedback and propose tested changes."

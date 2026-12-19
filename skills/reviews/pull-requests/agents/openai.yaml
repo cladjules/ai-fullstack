@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pull Requests"
+  short_description: "Open a standardized GitHub pull request from the current branch"
+  default_prompt: "Use $pull-requests to open a pull request for the current branch."

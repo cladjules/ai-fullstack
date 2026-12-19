@@ -1,0 +1,120 @@
+# PR proof (scaffolded by project-setup into .github/workflows/): fail-first on fix: PRs, the tests-changed
+# flag, and mutation testing on the changed files when the repository variable MUTATION_TESTING is "on".
+# The scripts are copied to scripts/ci/. Adapt the install and test commands, and the source globs, to the
+# project's package manager, test runner, and layout. See regression-testing, Trust The Tests.
+name: PR proof
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-proof-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fail-first:
+    # Conventional Commits: a bug fix must show its test failing without the fix. A skipped job counts
+    # as passing, so this can be a required check.
+    if: startsWith(github.event.pull_request.title, 'fix:') || startsWith(github.event.pull_request.title, 'fix(')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The PR's tests fail against the base code
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: bash scripts/ci/failFirst.sh "$BASE_REF" -- npx vitest run
+
+  tests-changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: List changes to existing tests
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          bash scripts/ci/testsChanged.sh "$BASE_REF" > tests-changed.md
+          cat tests-changed.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Label the PR and keep one comment up to date
+        # A fork's token cannot write to the PR; the job summary above still lists the changes.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          existing="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- tests-changed -->")) | .id' | head -1)"
+          if [ -s tests-changed.md ]; then
+            gh label create tests-changed --repo "$REPO" --color D93F0B \
+              --description "Existing tests changed: a reviewer checks each one" 2>/dev/null || true
+            gh pr edit "$PR" --repo "$REPO" --add-label tests-changed
+            if [ -n "$existing" ]; then
+              gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@tests-changed.md > /dev/null
+            else
+              gh pr comment "$PR" --repo "$REPO" --body-file tests-changed.md
+            fi
+          else
+            gh pr edit "$PR" --repo "$REPO" --remove-label tests-changed 2>/dev/null || true
+            if [ -n "$existing" ]; then gh api -X DELETE "repos/$REPO/issues/comments/$existing"; fi
+          fi
+
+  mutation:
+    # Review input, not a gate. Needs @stryker-mutator/core, the runner plugin, and a stryker config.
+    if: vars.MUTATION_TESTING == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Changed source files
+        id: files
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: |
+          base="$(git merge-base "$BASE_REF" HEAD)"
+          files="$(git diff --name-only --diff-filter=AM "$base" HEAD -- 'src/**/*.ts' 'src/**/*.tsx' \
+            ':!*.test.*' ':!*.spec.*' ':!*.d.ts' | paste -sd, -)"
+          echo "list=$files" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: steps.files.outputs.list != ''
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-${{ github.event.pull_request.number }}-${{ github.sha }}
+          restore-keys: |
+            stryker-${{ github.event.pull_request.number }}-
+            stryker-
+      - name: Mutate the changed files
+        if: steps.files.outputs.list != ''
+        env:
+          FILES: ${{ steps.files.outputs.list }}
+        run: npx stryker run --incremental --mutate "$FILES"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.files.outputs.list != ''
+        with:
+          name: mutation-report
+          path: reports/mutation/

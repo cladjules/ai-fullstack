@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" role="img" aria-label="Evals on real data: collect shipped bugs and review feedback, trace each bug to its PR, find the cause in the run's transcript, replay the task with the old rule and the new one, and you approve the change">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset="1" stop-color="#141A3A"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#7C89B0"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="470" rx="24" fill="url(#bg)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="40" y="54" font-size="28" font-weight="800" fill="#FFFFFF">Evals on real data, not an answer key</text>
+    <text x="40" y="82" font-size="15" fill="#9AA4BF">Weekly, or after any shipped bug. The agents get better the way a new engineer does: from what their changes did.</text>
+
+    <g fill="none" stroke="#7C89B0" stroke-width="1.6">
+      <path d="M244 205H266" marker-end="url(#arrow)"/>
+      <path d="M473 205H495" marker-end="url(#arrow)"/>
+      <path d="M702 205H724" marker-end="url(#arrow)"/>
+      <path d="M931 205H953" marker-end="url(#arrow)"/>
+    </g>
+
+    <!-- step cards -->
+    <g fill="#141B31" stroke="#26304F" stroke-width="1.5">
+      <rect x="40" y="110" width="204" height="190" rx="14"/>
+      <rect x="269" y="110" width="204" height="190" rx="14"/>
+      <rect x="498" y="110" width="204" height="190" rx="14"/>
+      <rect x="727" y="110" width="204" height="190" rx="14"/>
+    </g>
+    <rect x="956" y="110" width="204" height="190" rx="14" fill="#141B31" stroke="#F5B544" stroke-opacity="0.7" stroke-width="1.5"/>
+
+    <g font-size="11" font-weight="700" letter-spacing="0.8" text-anchor="middle">
+      <rect x="58" y="128" width="62" height="22" rx="11" fill="#A78BFA" fill-opacity="0.18"/><text x="89" y="143" fill="#C4B5FD">STEP 1</text>
+      <rect x="287" y="128" width="62" height="22" rx="11" fill="#A78BFA" fill-opacity="0.18"/><text x="318" y="143" fill="#C4B5FD">STEP 2</text>
+      <rect x="516" y="128" width="62" height="22" rx="11" fill="#A78BFA" fill-opacity="0.18"/><text x="547" y="143" fill="#C4B5FD">STEP 3</text>
+      <rect x="745" y="128" width="62" height="22" rx="11" fill="#A78BFA" fill-opacity="0.18"/><text x="776" y="143" fill="#C4B5FD">STEP 4</text>
+      <rect x="974" y="128" width="46" height="22" rx="11" fill="#F5B544" fill-opacity="0.18"/><text x="997" y="143" fill="#F5B544">YOU</text>
+    </g>
+
+    <g font-size="19" font-weight="700" fill="#FFFFFF">
+      <text x="58" y="182">Collect</text>
+      <text x="287" y="182">Trace</text>
+      <text x="516" y="182">Find the cause</text>
+      <text x="745" y="182">Replay</text>
+      <text x="974" y="182">Approve</text>
+    </g>
+
+    <g font-size="13.5" fill="#9AA4BF">
+      <text x="58" y="210">Shipped bugs first:</text>
+      <text x="58" y="228">production errors,</text>
+      <text x="58" y="246">regressions, reverts.</text>
+      <text x="58" y="264">Then review comments</text>
+      <text x="58" y="282">and review rounds.</text>
+
+      <text x="287" y="210">Each bug is traced to</text>
+      <text x="287" y="228">the pull request that</text>
+      <text x="287" y="246">introduced it, and</text>
+      <text x="287" y="264">charged to the agent</text>
+      <text x="287" y="282">and the review.</text>
+
+      <text x="516" y="210">Reads the run's</text>
+      <text x="516" y="228">transcript: a missing</text>
+      <text x="516" y="246">fact, a rule it never</text>
+      <text x="516" y="264">read, or a rule it</text>
+      <text x="516" y="282">read and ignored?</text>
+
+      <text x="745" y="210">The original task,</text>
+      <text x="745" y="228">3 times with the old</text>
+      <text x="745" y="246">rule, 3 times with the</text>
+      <text x="745" y="264">new one, plus clean</text>
+      <text x="745" y="282">PRs it must not break.</text>
+
+      <text x="974" y="210">A pull request with</text>
+      <text x="974" y="228">the rule change and</text>
+      <text x="974" y="246">its numbers.</text>
+      <text x="974" y="264" fill="#F5B544">The agent never edits</text>
+      <text x="974" y="282" fill="#F5B544">its own rules.</text>
+    </g>
+
+    <!-- scorecard -->
+    <rect x="40" y="320" width="1120" height="92" rx="14" fill="#A78BFA" fill-opacity="0.08" stroke="#A78BFA" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="58" y="349" font-size="16" font-weight="800" fill="#FFFFFF">Weekly scorecard</text>
+    <g font-size="13" font-weight="600" fill="#DDD3FE">
+      <rect x="58" y="362" width="114" height="30" rx="15" fill="#A78BFA" fill-opacity="0.16"/><text x="115" y="382" text-anchor="middle">Shipped bugs</text>
+      <rect x="180" y="362" width="80" height="30" rx="15" fill="#A78BFA" fill-opacity="0.16"/><text x="220" y="382" text-anchor="middle">Reverts</text>
+      <rect x="268" y="362" width="182" height="30" rx="15" fill="#A78BFA" fill-opacity="0.16"/><text x="359" y="382" text-anchor="middle">Fixes that did not hold</text>
+      <rect x="458" y="362" width="122" height="30" rx="15" fill="#A78BFA" fill-opacity="0.16"/><text x="519" y="382" text-anchor="middle">Review rounds</text>
+      <rect x="588" y="362" width="186" height="30" rx="15" fill="#A78BFA" fill-opacity="0.16"/><text x="681" y="382" text-anchor="middle">Approved with no changes</text>
+      <rect x="782" y="362" width="128" height="30" rx="15" fill="#A78BFA" fill-opacity="0.16"/><text x="846" y="382" text-anchor="middle">Misses by kind</text>
+      <rect x="918" y="362" width="160" height="30" rx="15" fill="#A78BFA" fill-opacity="0.16"/><text x="998" y="382" text-anchor="middle">Cost per merged PR</text>
+    </g>
+    <text x="40" y="444" font-size="14" fill="#9AA4BF">The reviewer is graded too: the bugs it let through, and the findings authors rejected as noise.</text>
+  </g>
+</svg>

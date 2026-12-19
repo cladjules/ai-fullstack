@@ -1,0 +1,24 @@
+# Settings this distribution adds to the profile. Everything else (model, logins) comes from Hermes's
+# defaults and the profile's own setup. Hermes keeps a profile's edited config on `hermes profile update`.
+
+# The ai-fullstack guard on Hermes's own tools (guardrails/adapters/hermes/hook.sh, linked here by
+# `npm run guardrails:link`). fail_closed: a hook that breaks blocks the call instead of letting it through.
+hooks:
+  pre_tool_call:
+    - matcher: "terminal|write_file|patch|read_file|search_files|execute_code"
+      command: "~/.hermes/hooks/guardrails-hermes.sh"
+      timeout: 15
+      fail_closed: true
+
+# Blocked even if someone asks in chat. The guard already blocks pushes to main and develop.
+approvals:
+  deny:
+    - "gh pr merge*"
+    - "git push --force*"
+    - "git push -f*"
+
+# Hermes may not rewrite skills or its memory without the person approving each change.
+skills:
+  write_approval: true
+memory:
+  write_approval: true

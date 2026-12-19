@@ -1,0 +1,4 @@
+interface:
+  display_name: "Deploy and Rollback"
+  short_description: "Deploy safely with a verified rollback plan"
+  default_prompt: "Use $deploy-rollback to plan and verify this deploy."

@@ -1,0 +1,11 @@
+# Merge into the Hermes profile's config.yaml (`hermes -p <profile> config path` prints where it is).
+# `npm run guardrails:link` (or skills:link) links the adapter to ~/.hermes/hooks/ when Hermes is installed.
+# The command must start with the script path: Hermes expands only a leading ~, and runs it without a shell.
+# fail_closed: a hook that crashes or times out blocks the tool call instead of letting it through.
+# On first use Hermes asks for consent once; `hermes hooks list` and `hermes hooks doctor` review it.
+hooks:
+  pre_tool_call:
+    - matcher: "terminal|write_file|patch|read_file|search_files|execute_code"
+      command: "~/.hermes/hooks/guardrails-hermes.sh"
+      timeout: 15
+      fail_closed: true

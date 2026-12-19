@@ -1,0 +1,20 @@
+{
+  "name": "ai-fullstack",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reusable engineering skills and command guardrails for AI coding agents.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "skills:link": "bash scripts/linkSkills.sh",
+    "skills:unlink": "bash scripts/linkSkills.sh --unlink",
+    "guardrails:link": "bash scripts/linkSkills.sh --guardrails-only",
+    "guardrails:test": "bash guardrails/guard.test.sh",
+    "skills:check": "node scripts/checkSkills.mjs",
+    "generic:check": "bash scripts/checkGeneric.sh",
+    "scripts:test": "bash skills/operations/maintenance/scripts/runDbChecks.test.sh && bash skills/project-setup/references/ci/proofScripts.test.sh && bash scripts/linkSkills.test.sh && bash scripts/checkGeneric.test.sh"
+  }
+}

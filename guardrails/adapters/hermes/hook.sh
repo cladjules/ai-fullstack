@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Hermes pre_tool_call shell hook: payload JSON on stdin -> {"action": "block"|"approve", "message"} on stdout.
+# Hermes runs commands and edits files with its own tools, which Claude Code's hook never sees, so the same
+# guard.sh checks them here:
+#   terminal                    -> guard.sh "<command>"
+#   write_file, patch           -> guard.sh --path <file>
+#   read_file, search_files     -> guard.sh --read <path> (env files are denied; also a search glob naming one)
+#   execute_code                -> guard.sh on the Python as an inline script (deletes ask, opening env files is denied)
+# guard's deny blocks the call; its ask goes to Hermes's human-approval gate. The project folder is the tool's
+# workdir, else the session's cwd (a cron job's --workdir). Register it with config.snippet.yaml.
+here="$(cd "$(dirname "$(readlink "${BASH_SOURCE[0]}" || echo "${BASH_SOURCE[0]}")")" && pwd)"
+guard="$here/../../guard.sh"
+payload="$(cat)"
+field() { printf '%s' "$payload" | jq -r "$1 // \"\"" 2>/dev/null; }
+
+tool="$(field .tool_name)"
+cwd="$(field '.tool_input.workdir // .cwd')"
+[ -n "$cwd" ] || cwd="$PWD"
+project="$cwd"
+# The profile's own scratch folder (HERMES_HOME follows the routed profile) is the agent's working space, for
+# example a prompt it hands to Claude Code. Only that folder: the rest of the profile holds config and sign-ins.
+if [ -n "${HERMES_HOME:-}" ]; then
+  export GUARD_EXTRA_ROOTS="${GUARD_EXTRA_ROOTS:+$GUARD_EXTRA_ROOTS:}$HERMES_HOME/cache/scratch"
+fi
+
+case "$tool" in
+  terminal)
+    out="$(bash "$guard" "$(field .tool_input.command)" "$cwd" "$project")" ;;
+  write_file | patch)
+    out="$(bash "$guard" --path "$(field .tool_input.path)" "$cwd" "$project")" ;;
+  read_file | search_files)
+    glob="$(field .tool_input.file_glob)"
+    case "$glob" in
+      *example* | *sample* | *template*) ;;
+      *.env*) out="$(printf 'deny\t%s' "Searching env files is blocked: they hold secret values (guardrails).")" ;;
+    esac
+    target="$(field .tool_input.path)"
+    if [ -z "${out:-}" ] && [ -n "$target" ]; then
+      out="$(bash "$guard" --read "$target" "$cwd" "$project")"
+    fi ;;
+  execute_code)
+    code="$(field .tool_input.code)"
+    out="$(bash "$guard" "python3 - <<'PY'
+$code
+PY" "$cwd" "$project")" ;;
+  *) exit 0 ;;
+esac
+
+IFS=$'\t' read -r decision reason <<< "${out:-}"
+case "${decision:-}" in
+  deny) jq -n --arg m "$reason" '{action: "block", message: $m}' ;;
+  ask) jq -n --arg m "$reason" '{action: "approve", message: $m}' ;;
+esac
+exit 0

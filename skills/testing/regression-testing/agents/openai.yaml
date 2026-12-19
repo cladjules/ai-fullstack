@@ -1,0 +1,4 @@
+interface:
+  display_name: "Regression Testing"
+  short_description: "Build layered regression coverage and quality gates"
+  default_prompt: "Use $regression-testing to build regression coverage for this change."

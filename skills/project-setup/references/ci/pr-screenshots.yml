@@ -1,0 +1,122 @@
+# PR screenshots (scaffolded by project-setup into .github/workflows/, with prScreenshotRoutes.sh and
+# prScreenshots.mjs in scripts/ci/): when a preview deploy succeeds, take before/after screenshots of the pages the
+# PR changes, at desktop and mobile width, and show them in one PR comment, updated on every push.
+#
+# - After: the preview. Before: the repository variable SCREENSHOT_BEFORE_URL (staging, never production); without
+#   it, only "after" is shown. Staging behind basic auth: the secret SCREENSHOT_BEFORE_HTTP_BASIC_AUTH ("user:pass").
+#   A preview behind the app's own basic auth: the secret SCREENSHOT_AFTER_HTTP_BASIC_AUTH, sent to the preview only.
+#   Behind Vercel Deployment Protection: the secret VERCEL_AUTOMATION_BYPASS_SECRET, sent to the preview only.
+# - The pages: the routes the PR lists under "## Screenshots" (a dynamic route needs a real example there), then
+#   the pages its changed files define. At most 8.
+# - The scripts come from the default branch (checked out by name, since a deployment_status run's own commit is
+#   the deployed one), the PR is only diffed, and the pages come from the preview. It only loads pages (no clicks,
+#   no sign-in), so it is safe on shared staging.
+# - The images are committed to the pr-screenshots branch (never merged) under pr-<number>/<sha>/ and shown from
+#   there, so a private repository's images stay private. maintenance prunes folders older than 90 days.
+# - GitHub runs deployment_status workflows from the deployed commit's copy of this file, so a PR runs it once its
+#   branch contains the file (a branch made before it merged must merge the default branch first).
+# - Not a required check: a PR with no preview deploy never reports it.
+name: PR screenshots
+
+on:
+  deployment_status:
+
+permissions:
+  contents: write # the pr-screenshots branch
+  pull-requests: write # the comment
+
+concurrency:
+  group: pr-screenshots-${{ github.event.deployment.sha }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    if: github.event.deployment_status.state == 'success' && !contains(github.event.deployment.environment, 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.deployment.sha }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      # The default branch: only its scripts run here.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - name: The PR and its pages
+        id: pages
+        run: |
+          # The PR that adds this workflow runs it before the default branch has the scripts.
+          if [ ! -f scripts/ci/prScreenshotRoutes.sh ] || [ ! -f scripts/ci/prScreenshots.mjs ]; then
+            echo "::notice::The screenshot scripts are not on $DEFAULT_BRANCH yet, so there are no screenshots until the PR that adds them merges."
+            exit 0
+          fi
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.state == "open")][0].number // empty')"
+          if [ -z "$pr" ]; then echo "No open PR for $SHA"; exit 0; fi
+          git fetch -q origin "$SHA"
+          git diff --name-only "origin/$DEFAULT_BRANCH...$SHA" > "$RUNNER_TEMP/changed.txt"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+          bash scripts/ci/prScreenshotRoutes.sh "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/routes.txt"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/routes.txt" ]; then echo "any=1" >> "$GITHUB_OUTPUT"; else echo "No pages to screenshot"; fi
+      - uses: actions/setup-node@v5
+        if: steps.pages.outputs.any
+        with:
+          node-version: 22
+      - name: Take them
+        if: steps.pages.outputs.any
+        env:
+          AFTER_URL: ${{ github.event.deployment_status.environment_url }}
+          BEFORE_URL: ${{ vars.SCREENSHOT_BEFORE_URL }}
+          BEFORE_HTTP_BASIC_AUTH: ${{ secrets.SCREENSHOT_BEFORE_HTTP_BASIC_AUTH }}
+          AFTER_HTTP_BASIC_AUTH: ${{ secrets.SCREENSHOT_AFTER_HTTP_BASIC_AUTH }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          OUT_DIR: ${{ runner.temp }}/shots
+          IMAGE_BASE: ${{ github.server_url }}/${{ github.repository }}/blob/pr-screenshots/pr-${{ steps.pages.outputs.pr }}/${{ github.event.deployment.sha }}
+        run: |
+          # Playwright in its own folder, so nothing from the repository's dependencies runs.
+          mkdir -p "$RUNNER_TEMP/pw"
+          cp scripts/ci/prScreenshots.mjs "$RUNNER_TEMP/pw/"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-save --no-audit --no-fund playwright@1 > /dev/null
+          npx playwright install --with-deps chromium > /dev/null
+          ROUTES="$(cat "$RUNNER_TEMP/routes.txt")" node prScreenshots.mjs
+      - name: Publish them on the pr-screenshots branch
+        if: steps.pages.outputs.any
+        env:
+          PR: ${{ steps.pages.outputs.pr }}
+          SHOTS: ${{ runner.temp }}/shots
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          assets="$RUNNER_TEMP/assets"
+          if git fetch -q origin pr-screenshots; then
+            git worktree add -q -B pr-screenshots "$assets" origin/pr-screenshots
+          else
+            git worktree add -q --detach "$assets"
+            git -C "$assets" checkout -q --orphan pr-screenshots
+            git -C "$assets" rm -rfq .
+          fi
+          mkdir -p "$assets/pr-$PR/$SHA"
+          cp "$SHOTS"/*.png "$assets/pr-$PR/$SHA/"
+          git -C "$assets" add "pr-$PR/$SHA"
+          git -C "$assets" commit -qm "Screenshots for #$PR at ${SHA:0:7}"
+          # Another PR's job may push first: replay on top and try again.
+          for attempt in 1 2 3; do
+            git -C "$assets" push -q origin pr-screenshots && break
+            git -C "$assets" pull -q --rebase origin pr-screenshots
+          done
+      - name: Show them in one PR comment
+        if: steps.pages.outputs.any
+        env:
+          PR: ${{ steps.pages.outputs.pr }}
+          SHOTS: ${{ runner.temp }}/shots
+        run: |
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.body | startswith("<!-- pr-screenshots -->")) | .id' | head -1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$SHOTS/comment.md" > /dev/null
+          else
+            gh pr comment "$PR" --body-file "$SHOTS/comment.md"
+          fi

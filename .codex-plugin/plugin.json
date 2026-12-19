@@ -1,0 +1,23 @@
+{
+  "name": "ai-fullstack",
+  "version": "0.5.10",
+  "description": "Engineering skills for AI coding agents (coding, reviews, testing, operations, project setup, autopilot). The command guardrails for Codex are its rules file, installed separately.",
+  "author": {
+    "name": "cladjules",
+    "url": "https://github.com/cladjules"
+  },
+  "homepage": "https://github.com/cladjules/ai-fullstack",
+  "repository": "https://github.com/cladjules/ai-fullstack",
+  "license": "MIT",
+  "keywords": ["skills", "code-review", "testing", "operations", "guardrails"],
+  "skills": ["./skills", "./skills/reviews", "./skills/operations", "./skills/testing"],
+  "interface": {
+    "displayName": "ai-fullstack",
+    "shortDescription": "Engineering skills: coding, reviews, testing, operations, project setup.",
+    "longDescription": "Skills for planning and writing production code, reviewing pull requests, end-to-end, load, and regression testing, monitoring, deploys, maintenance, dependency triage, releases, project setup, and a project autopilot.",
+    "developerName": "cladjules",
+    "category": "Coding",
+    "websiteURL": "https://github.com/cladjules/ai-fullstack",
+    "defaultPrompt": ["Use $project-setup to set up this project.", "Use $code-review to review this pull request."]
+  }
+}

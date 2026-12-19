@@ -1,0 +1,15 @@
+{
+  "name": "ai-fullstack",
+  "version": "0.5.10",
+  "description": "Engineering skills for AI coding agents (coding, reviews, testing, operations, project setup, autopilot) and the command guardrails that keep them inside the project.",
+  "author": {
+    "name": "cladjules",
+    "url": "https://github.com/cladjules"
+  },
+  "homepage": "https://github.com/cladjules/ai-fullstack",
+  "repository": "https://github.com/cladjules/ai-fullstack",
+  "license": "MIT",
+  "keywords": ["skills", "code-review", "testing", "operations", "guardrails"],
+  "skills": ["./skills", "./skills/reviews", "./skills/operations", "./skills/testing"],
+  "hooks": "./guardrails/adapters/claude/hooks.json"
+}

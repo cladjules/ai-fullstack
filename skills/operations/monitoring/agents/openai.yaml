@@ -1,0 +1,4 @@
+interface:
+  display_name: "Monitoring"
+  short_description: "Define the signals, alarms, and dashboards a feature ships with"
+  default_prompt: "Use $monitoring to write the monitoring plan for this change."

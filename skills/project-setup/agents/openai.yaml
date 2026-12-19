@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Setup"
+  short_description: "Plan a project setup, and check what is missing"
+  default_prompt: "Use $project-setup. I want to build <describe it>; present a setup plan, or re-run to check what is missing and answer what was skipped."

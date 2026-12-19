@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="What runs when: every pull request, every 15 minutes, every hour, every day, every week, every month, and any time">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset="1" stop-color="#141A3A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="540" rx="24" fill="url(#bg)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="40" y="54" font-size="28" font-weight="800" fill="#FFFFFF">What runs when</text>
+    <text x="40" y="82" font-size="15" fill="#9AA4BF">The dot says who runs it. GitHub Actions never runs an agent: the purple jobs are Hermes, or you.</text>
+
+    <!-- column cards -->
+    <g fill="#141B31" stroke="#26304F" stroke-width="1.5">
+      <rect x="40" y="104" width="178" height="300" rx="14"/>
+      <rect x="228" y="104" width="178" height="300" rx="14"/>
+      <rect x="416" y="104" width="178" height="300" rx="14"/>
+      <rect x="604" y="104" width="178" height="300" rx="14"/>
+      <rect x="792" y="104" width="178" height="300" rx="14"/>
+      <rect x="980" y="104" width="178" height="300" rx="14"/>
+    </g>
+    <!-- column accents -->
+    <g>
+      <rect x="40" y="104" width="178" height="5" rx="2.5" fill="#60A5FA"/>
+      <rect x="228" y="104" width="178" height="5" rx="2.5" fill="#A78BFA"/>
+      <rect x="416" y="104" width="178" height="5" rx="2.5" fill="#F472B6"/>
+      <rect x="604" y="104" width="178" height="5" rx="2.5" fill="#22D3EE"/>
+      <rect x="792" y="104" width="178" height="5" rx="2.5" fill="#34D399"/>
+      <rect x="980" y="104" width="178" height="5" rx="2.5" fill="#F5B544"/>
+    </g>
+    <g font-size="18" font-weight="800" fill="#FFFFFF">
+      <text x="58" y="142">Every PR</text>
+      <text x="246" y="142">Every 15 min</text>
+      <text x="434" y="142">Every hour</text>
+      <text x="622" y="142">Every day</text>
+      <text x="810" y="142">Every week</text>
+      <text x="998" y="142">Every month</text>
+    </g>
+    <g stroke="#26304F" stroke-width="1">
+      <path d="M58 158H200M246 158H388M434 158H576M622 158H764M810 158H952M998 158H1140"/>
+    </g>
+
+    <g font-size="13.5" fill="#D5DBEC">
+      <!-- Every PR -->
+      <circle cx="64" cy="186" r="4.5" fill="#60A5FA"/>
+      <text x="76" y="191">Tests, code and</text><text x="76" y="209">secret scans</text>
+      <circle cx="64" cy="238" r="4.5" fill="#60A5FA"/>
+      <text x="76" y="243">Fix PRs: the test</text><text x="76" y="261">must fail first</text>
+      <circle cx="64" cy="290" r="4.5" fill="#60A5FA"/>
+      <text x="76" y="295">Before and after</text><text x="76" y="313">screenshots</text>
+      <circle cx="64" cy="342" r="4.5" fill="#A78BFA"/>
+      <text x="76" y="347">Review by</text><text x="76" y="365">other models</text>
+
+      <!-- Every 15 min -->
+      <circle cx="252" cy="186" r="4.5" fill="#A78BFA"/>
+      <text x="264" y="191">Cards with a plan</text><text x="264" y="209">become PRs</text>
+      <circle cx="252" cy="238" r="4.5" fill="#A78BFA"/>
+      <text x="264" y="243">Other cards get a</text><text x="264" y="261">plan to approve</text>
+      <circle cx="252" cy="290" r="4.5" fill="#A78BFA"/>
+      <text x="264" y="295">Your review</text><text x="264" y="313">comments answered</text>
+      <circle cx="252" cy="342" r="4.5" fill="#A78BFA"/>
+      <text x="264" y="347">Failing CI and a</text><text x="264" y="365">failed daily run</text>
+
+      <!-- Every hour -->
+      <circle cx="440" cy="186" r="4.5" fill="#A78BFA"/>
+      <text x="452" y="191">Production errors</text><text x="452" y="209">grouped by cause</text>
+      <circle cx="440" cy="238" r="4.5" fill="#A78BFA"/>
+      <text x="452" y="243">A fix PR for each</text><text x="452" y="261">bug in the code</text>
+      <circle cx="440" cy="290" r="4.5" fill="#A78BFA"/>
+      <text x="452" y="295">A P1 comes with a</text><text x="452" y="313">rollback proposal</text>
+
+      <!-- Every day -->
+      <circle cx="628" cy="186" r="4.5" fill="#60A5FA"/>
+      <text x="640" y="191">Browser tests with</text><text x="640" y="209">accessibility checks</text>
+      <circle cx="628" cy="238" r="4.5" fill="#60A5FA"/>
+      <text x="640" y="243">Load smoke test,</text><text x="640" y="261">p95 under 800 ms</text>
+      <circle cx="628" cy="290" r="4.5" fill="#60A5FA"/>
+      <text x="640" y="295">Dependency audit,</text><text x="640" y="313">secret sweep</text>
+      <circle cx="628" cy="342" r="4.5" fill="#A78BFA"/>
+      <text x="640" y="347">Dependency alerts</text><text x="640" y="365">become fix PRs</text>
+
+      <!-- Every week -->
+      <circle cx="816" cy="186" r="4.5" fill="#A78BFA"/>
+      <text x="828" y="191">Review eval:</text><text x="828" y="209">shipped bugs and</text><text x="828" y="227">review comments</text><text x="828" y="245">become better rules</text>
+
+      <!-- Every month -->
+      <circle cx="1004" cy="186" r="4.5" fill="#A78BFA"/>
+      <text x="1016" y="191">Database health:</text><text x="1016" y="209">slow queries,</text><text x="1016" y="227">missing and</text><text x="1016" y="245">unused indexes</text>
+      <circle cx="1004" cy="274" r="4.5" fill="#A78BFA"/>
+      <text x="1016" y="279">The daily test</text><text x="1016" y="297">subset re-scored</text>
+    </g>
+
+    <!-- any time band -->
+    <rect x="40" y="420" width="1118" height="56" rx="14" fill="#F5B544" fill-opacity="0.10" stroke="#F5B544" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="66" cy="448" r="4.5" fill="#F5B544"/>
+    <text x="80" y="453" font-size="17" font-weight="800" fill="#FFFFFF">Any time</text>
+    <text x="172" y="453" font-size="14.5" fill="#D5DBEC">Run any skill yourself: <tspan font-family="SFMono-Regular, Menlo, Consolas, monospace" fill="#FDE7B8">/ai-fullstack:&lt;skill&gt;</tspan>. You also approve plans, merge, and deploy.</text>
+
+    <!-- legend -->
+    <g font-size="13" fill="#9AA4BF">
+      <circle cx="46" cy="506" r="4.5" fill="#F5B544"/><text x="58" y="511">You</text>
+      <circle cx="110" cy="506" r="4.5" fill="#60A5FA"/><text x="122" y="511">GitHub Actions</text>
+      <circle cx="250" cy="506" r="4.5" fill="#A78BFA"/><text x="262" y="511">Hermes autopilot (optional; without it, these are yours to run when you want)</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,15 @@
+{
+  "name": "ai-fullstack",
+  "description": "Engineering skills for AI coding agents and the guardrails that keep them inside the project.",
+  "owner": {
+    "name": "cladjules",
+    "url": "https://github.com/cladjules"
+  },
+  "plugins": [
+    {
+      "name": "ai-fullstack",
+      "source": "./",
+      "description": "Engineering skills for AI coding agents and the command guardrails that keep them inside the project."
+    }
+  ]
+}

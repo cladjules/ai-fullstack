@@ -1,0 +1,4 @@
+interface:
+  display_name: "Load Testing"
+  short_description: "Design hybrid browser and backend load tests"
+  default_prompt: "Use $load-testing to design and implement a load-test strategy for this system."

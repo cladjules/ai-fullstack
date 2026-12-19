@@ -1,0 +1,31 @@
+# Codex execpolicy rules (copy or link to ~/.codex/rules/). Prefix rules cannot express every case in
+# guard.sh (the current branch, flag-conditional curl/wget, which paths rm names), so these are the coarse subset.
+# Protected branches: pushes that name main/develop are forbidden. Other pushes still prompt, because a rule
+# cannot see the checked-out branch (a bare `git push` from main would otherwise slip through).
+prefix_rule(pattern = ["git", "push", ["origin", "upstream"], ["main", "develop", "HEAD:main", "HEAD:develop", "refs/heads/main", "refs/heads/develop", ":main", ":develop"]], decision = "forbidden", justification = "main and develop are protected; push a feature branch and open a PR.")
+prefix_rule(pattern = ["git", "push", ["--all", "--mirror"]], decision = "forbidden", justification = "Pushes every branch, including the protected main/develop.")
+prefix_rule(pattern = ["git", "push"], decision = "prompt", justification = "Confirm this push doesn't target main/develop (the rule can't see the current branch).")
+prefix_rule(pattern = ["gh", "pr", "merge"], decision = "prompt", justification = "Merging writes to the PR's base branch (main/develop are protected).")
+prefix_rule(pattern = ["git", "reset", "--hard"], decision = "prompt", justification = "Destructive history change.")
+prefix_rule(pattern = ["git", "clean"], decision = "prompt", justification = "Deletes untracked files.")
+prefix_rule(pattern = ["git", "stash", ["drop", "clear"]], decision = "prompt", justification = "Discards stashed work.")
+prefix_rule(pattern = ["git", "branch", ["-D", "-d", "--delete"]], decision = "prompt", justification = "Deletes a branch.")
+# Env files hold secret values. Prefix rules only see fixed argument positions, so this covers the common
+# names as the first argument; guard.sh (Claude) checks every argument, redirection, copy, upload, and inline code.
+prefix_rule(pattern = ["cat", [".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local", ".env.agent.local", ".envrc"]], decision = "forbidden", justification = "Env files hold secret values; let a script use them without printing, or read .env.example.")
+prefix_rule(pattern = ["head", [".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local", ".env.agent.local", ".envrc"]], decision = "forbidden", justification = "Env files hold secret values; let a script use them without printing, or read .env.example.")
+prefix_rule(pattern = ["tail", [".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local", ".env.agent.local", ".envrc"]], decision = "forbidden", justification = "Env files hold secret values; let a script use them without printing, or read .env.example.")
+prefix_rule(pattern = ["less", [".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local", ".env.agent.local", ".envrc"]], decision = "forbidden", justification = "Env files hold secret values; let a script use them without printing, or read .env.example.")
+prefix_rule(pattern = ["source", [".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local", ".env.agent.local", ".envrc"]], decision = "forbidden", justification = "Env files hold secret values; let a script use them without printing, or read .env.example.")
+prefix_rule(pattern = ["sudo"], decision = "prompt", justification = "Privileged command.")
+# Deployed environments: production deploys, promotions, rollbacks, and env changes. Fixed positions only, so the
+# common forms; guard.sh (Claude, Hermes) also covers flags anywhere, npx/dlx runs, and AWS writes.
+prefix_rule(pattern = [["vercel", "vc"], ["--prod", "promote", "rollback", "redeploy", "remove", "rm", "pull"]], decision = "prompt", justification = "Changes a deployed environment or pulls its secrets.")
+prefix_rule(pattern = [["vercel", "vc"], "deploy", "--prod"], decision = "prompt", justification = "A production deploy.")
+prefix_rule(pattern = [["vercel", "vc"], "env", ["add", "rm", "remove", "update", "pull"]], decision = "prompt", justification = "Changes or pulls a deployed environment's variables.")
+prefix_rule(pattern = ["npx", ["vercel", "vercel@latest"], ["--prod", "promote", "rollback", "redeploy"]], decision = "prompt", justification = "Changes a deployed environment.")
+prefix_rule(pattern = [["terraform", "tofu"], ["apply", "destroy", "import"]], decision = "prompt", justification = "Changes deployed infrastructure.")
+prefix_rule(pattern = [["cdk", "sam"], ["deploy", "destroy", "delete"]], decision = "prompt", justification = "Changes deployed infrastructure.")
+prefix_rule(pattern = ["npx", "cdk", ["deploy", "destroy"]], decision = "prompt", justification = "Changes deployed infrastructure.")
+# No rm rule: Codex's workspace-write sandbox already limits writes to the workspace and the temp folders,
+# which is where agents may delete freely.

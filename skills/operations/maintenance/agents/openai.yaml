@@ -1,0 +1,4 @@
+interface:
+  display_name: "Maintenance"
+  short_description: "Run the monthly health pass: database performance, indexes, and expiring decisions"
+  default_prompt: "Use $maintenance to run a maintenance pass on this project."

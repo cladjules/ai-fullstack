@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# Tests for failFirst.sh and testsChanged.sh on throwaway git repositories. The "test runner" is bash, so
+# nothing needs installing. Usage: bash skills/project-setup/references/ci/proofScripts.test.sh
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fixture="$(mktemp -d)"
+trap 'rm -rf "$fixture"' EXIT
+
+total=0
+failed=0
+# expect <label> <got exit> <want exit> <output> <must contain> [must not contain]
+expect() {
+  total=$((total + 1))
+  if [ "$2" != "$3" ] || [[ $4 != *"$5"* ]] || { [ -n "${6:-}" ] && [[ $4 == *"$6"* ]]; }; then
+    failed=$((failed + 1))
+    printf 'FAIL %s: exit %s (wanted %s), wanted "%s"%s\n%s\n' "$1" "$2" "$3" "$5" "${6:+ and not \"$6\"}" "$4"
+  fi
+}
+gg() { git -c user.name=t -c user.email=t@example.com "$@"; }
+
+# new_repo <name>: a base commit with a buggy total() and a passing test, then a branch "pr".
+new_repo() {
+  repo="$fixture/$1"
+  mkdir -p "$repo/src" "$repo/src/__snapshots__"
+  cd "$repo" || exit 1
+  git init -q -b main .
+  printf 'total() { echo 9; }\n' > src/cart.sh
+  printf 'source src/cart.sh; [ "$(total)" = 9 ] || { echo "expected 9"; exit 1; }\nexpect_ok=1\n' > src/cart.test.sh
+  printf 'it("totals", () => { expect(total()).toBe(9) })\n' > src/old.spec.ts
+  printf 'exports[`x`] = 1\n' > src/__snapshots__/cart.snap
+  printf 'export default { coverage: { thresholds: { lines: 90 } } }\n' > vitest.config.ts
+  printf '# Docs\n' > README.md
+  gg add -A
+  gg commit -qm base
+  git checkout -q -b pr
+}
+run_ff() { local out code; out="$(PR_BODY="${PR_BODY:-}" bash "$here/failFirst.sh" main -- "$@" 2>&1)"; code=$?; printf '%s\n%s' "$code" "$out"; }
+
+# A real fix with a test that reproduces the bug: fails at base on the assertion.
+new_repo good
+printf 'total() { echo 10; }\n' > src/cart.sh
+printf 'helper() { :; }\n' > src/new.sh
+printf 'source src/cart.sh; [ "$(total)" = 10 ] || { echo "assertion: expected 10, got $(total)"; exit 1; }\n' > src/cart.test.sh
+gg add -A; gg commit -qm 'fix: total'
+r="$(run_ff bash)"; expect 'reproducing test fails at base' "${r%%$'\n'*}" 0 "$r" 'assertion: expected 10, got 9'
+expect 'base code restored, added files removed' "$( [ -e src/new.sh ] && echo 1 || echo 0)" 0 "$(cat src/cart.sh)" 'echo 9'
+
+# A test that passes without the fix proves nothing.
+new_repo weak
+printf 'total() { echo 9; }\n# refactor\n' > src/cart.sh
+printf 'source src/cart.sh; [ -n "$(total)" ] || exit 1\n' > src/cart.test.sh
+gg add -A; gg commit -qm 'fix: total'
+r="$(run_ff bash)"; expect 'test passing at base is rejected' "${r%%$'\n'*}" 1 "$r" 'pass without the fix'
+
+# A failure to load (here: a missing module message) is not an assertion.
+new_repo load
+printf 'total() { echo 10; }\n' > src/cart.sh
+printf 'echo "Error: Cannot find module ./discount"; exit 1\n' > src/cart.test.sh
+gg add -A; gg commit -qm 'fix: total'
+r="$(run_ff bash)"; expect 'load error is rejected' "${r%%$'\n'*}" 1 "$r" 'failed to load'
+
+# Jest (ts-jest) reports a suite that does not compile against the base code as "Test suite failed to run".
+new_repo jestload
+printf 'total() { echo 10; }\n' > src/cart.sh
+printf '%s\n' 'echo "  ● Test suite failed to run"' 'echo "    error TS2305: Module has no exported member discount."' 'exit 1' > src/cart.test.sh
+gg add -A; gg commit -qm 'fix: total'
+r="$(run_ff bash)"; expect 'jest suite that fails to compile is rejected' "${r%%$'\n'*}" 1 "$r" 'failed to load'
+
+# Transpiled without type checks, a missing named import fails at the call: "(0 , mod_1.name) is not a function".
+new_repo missingexport
+printf 'total() { echo 10; }\n' > src/cart.sh
+printf '%s\n' 'echo "    TypeError: (0 , math_1.sum) is not a function"' 'exit 1' > src/cart.test.sh
+gg add -A; gg commit -qm 'fix: total'
+r="$(run_ff bash)"; expect 'call to a missing import is rejected' "${r%%$'\n'*}" 1 "$r" 'failed to load'
+
+# A real TypeError from the bug itself is still an assertion-level failure.
+new_repo realtypeerror
+printf 'total() { echo 10; }\n' > src/cart.sh
+printf '%s\n' 'echo "    TypeError: cart.items is not a function"' 'exit 1' > src/cart.test.sh
+gg add -A; gg commit -qm 'fix: total'
+r="$(run_ff bash)"; expect 'other TypeErrors still count as the bug' "${r%%$'\n'*}" 0 "$r" 'Fail-first passed'
+
+# A fix with no test fails, unless the PR says why none is possible.
+new_repo notest
+printf 'total() { echo 10; }\n' > src/cart.sh
+gg add -A; gg commit -qm 'fix: total'
+r="$(run_ff bash)"; expect 'fix without a test is rejected' "${r%%$'\n'*}" 1 "$r" 'adds or changes no test'
+r="$(PR_BODY=$'Summary\nTests: not needed - a copy change only' run_ff bash)"
+expect 'Tests: not needed is accepted' "${r%%$'\n'*}" 0 "$r" 'a copy change only'
+
+# testsChanged: removed assertion, new skip, deleted test, snapshot, threshold; not docs or unrelated code.
+new_repo changed
+printf 'it.skip("totals", () => { })\nfunction f() { process.exit(1) }\n' > src/old.spec.ts
+git rm -q src/cart.test.sh
+printf 'exports[`x`] = 2\n' > src/__snapshots__/cart.snap
+printf 'export default { coverage: { thresholds: { lines: 70 } } }\n' > vitest.config.ts
+printf '# Docs\nThe threshold is 90.\n' > README.md
+gg add -A; gg commit -qm 'feat: change'
+out="$(bash "$here/testsChanged.sh" main 2>&1)"; code=$?
+expect 'marker for the PR comment' "$code" 0 "$out" '<!-- tests-changed -->'
+expect 'removed assertion' "$code" 0 "$out" "\`src/old.spec.ts\`: removed or edited \`it(\"totals\", () => { expect(total()).toBe(9) })\`"
+expect 'added skip' "$code" 0 "$out" "\`src/old.spec.ts\`: added \`it.skip("
+expect 'process.exit is not xit' "$code" 0 "$out" 'Changes' 'process.exit'
+expect 'deleted test' "$code" 0 "$out" '`src/cart.test.sh`' 'cart.test.sh`: added'
+expect 'snapshot' "$code" 0 "$out" '`src/__snapshots__/cart.snap`: snapshot updated or removed'
+expect 'threshold' "$code" 0 "$out" '`vitest.config.ts`: threshold changed' 'README.md'
+
+# Nothing to read: no output.
+new_repo clean
+printf 'it("more", () => { expect(1).toBe(1) })\n' > src/more.spec.ts
+gg add -A; gg commit -qm 'feat: more tests'
+out="$(bash "$here/testsChanged.sh" main 2>&1)"; code=$?
+total=$((total + 1))
+[ $code -eq 0 ] && [ -z "$out" ] || { failed=$((failed + 1)); printf 'FAIL clean PR: exit %s, output:\n%s\n' "$code" "$out"; }
+
+# prScreenshotRoutes.sh: the PR's listed routes first, then the pages its changed files define. Route groups and
+# slots are dropped, a dynamic page with no example and API routes are skipped, and only plain routes pass.
+shots="$fixture/shots"
+mkdir -p "$shots"
+printf '%s\n' 'app/(shop)/catalog/page.tsx' 'app/products/[slug]/page.tsx' 'src/app/page.tsx' 'components/ProductCard.tsx' \
+  'pages/api/health.ts' 'pages/blog/index.tsx' 'app/@modal/settings/page.tsx' 'app/checkout/page.tsx' > "$shots/changed.txt"
+printf '%s\n' '## Summary' '- /not-this-one' '## Screenshots' '- `/products/blue-mug` the new product page' '- /checkout' \
+  '- /x;rm -rf /' '- `/a b`' '* /faq?tab=shipping' '## Proof' '- /nor-this' > "$shots/body.md"
+out="$(bash "$here/prScreenshotRoutes.sh" "$shots/changed.txt" "$shots/body.md" 2>&1)"; code=$?
+want="$(printf '%s\n' /products/blue-mug /checkout '/faq?tab=shipping' /catalog / /blog /settings)"
+total=$((total + 1))
+[ $code -eq 0 ] && [ "$out" = "$want" ] || { failed=$((failed + 1)); printf 'FAIL screenshot routes: exit %s, got:\n%s\nwanted:\n%s\n' "$code" "$out" "$want"; }
+
+# At most 8 routes; none at all for a PR that changes no page and lists none.
+for i in 1 2 3 4 5 6 7 8 9 10; do printf 'app/p%s/page.tsx\n' "$i"; done > "$shots/many.txt"
+: > "$shots/empty.md"
+out="$(bash "$here/prScreenshotRoutes.sh" "$shots/many.txt" "$shots/empty.md" | wc -l | tr -d ' ')"
+total=$((total + 1))
+[ "$out" = 8 ] || { failed=$((failed + 1)); printf 'FAIL screenshot routes cap: %s routes\n' "$out"; }
+printf 'components/Card.tsx\n' > "$shots/none.txt"
+out="$(bash "$here/prScreenshotRoutes.sh" "$shots/none.txt" "$shots/empty.md")"
+total=$((total + 1))
+[ -z "$out" ] || { failed=$((failed + 1)); printf 'FAIL screenshot routes, no page: got %s\n' "$out"; }
+
+printf '%d/%d proof script cases passed\n' "$((total - failed))" "$total"
+[ $failed -eq 0 ]

@@ -1,0 +1,4 @@
+interface:
+  display_name: "E2E Testing"
+  short_description: "Write the browser spec with accessibility checks, and the manual E2E plan"
+  default_prompt: "Use $e2e-testing to write the automated spec and the manual test plan for this feature."

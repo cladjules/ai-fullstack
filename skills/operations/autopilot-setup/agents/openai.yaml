@@ -1,0 +1,4 @@
+interface:
+  display_name: "Autopilot Setup"
+  short_description: "Set up, check, pause, or remove a project's Hermes autopilot"
+  default_prompt: "Use $autopilot-setup to set up the autopilot for this project."
