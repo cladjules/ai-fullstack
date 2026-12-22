@@ -153,6 +153,48 @@ link_guardrail() {
   echo "  linked guardrail $(basename "$destination")"
 }
 
+# Warns about Read rules in ~/.claude/settings.json, in ask or deny, that also match example env files, such as
+# Read(**/.env*). A deny blocks the read, an ask does too in a headless run where nobody answers it, and an allow
+# rule overrides neither. Edit needs a Read first, so the run cannot change the file. It only warns: that file
+# holds personal settings.
+warn_broad_env_rules() {
+  local settings="$profile_dir/.claude/settings.json" snippet="$REPOSITORY_ROOT/guardrails/settings.snippet.json"
+  local list rule pattern folder name example
+  local -a flagged=()
+  [[ -f "$settings" ]] || return 0
+  if ! command -v jq > /dev/null 2>&1; then
+    echo "Skipped checking $settings for Read rules that block .env.example: jq is not installed." >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r list rule; do
+    pattern="${rule#Read(}"
+    pattern="${pattern%)}"
+    folder=""
+    [[ "$pattern" == */* ]] && folder="${pattern%/*}"
+    name="${pattern##*/}"
+    # Only rules that reach a project's files: no folder, or one ending in **. Read(~/.ssh/*) is not one.
+    case "$folder" in "" | . | *'**') ;; *) continue ;; esac
+    for example in .env.example .env.sample .env.template .env.dist; do
+      # shellcheck disable=SC2053 # $name is the rule's glob, unquoted on purpose.
+      if [[ "$example" == $name ]]; then
+        flagged+=("$list: $rule")
+        break
+      fi
+    done
+  done < <(jq -r '(.permissions // {}) | to_entries[] | select(.key == "ask" or .key == "deny") | .key as $list
+    | .value[]? | select(type == "string" and startswith("Read(")) | "\($list)\t\(.)"' "$settings" 2> /dev/null)
+  [[ ${#flagged[@]} -gt 0 ]] || return 0
+  {
+    echo "Warning: these Read rules in $settings also match example env files (.env.example, .sample, .template, .dist):"
+    printf '  %s\n' "${flagged[@]}"
+    echo "  A deny blocks those reads, and so does an ask in a headless run (the autopilot), where nobody answers it."
+    echo "  An allow rule overrides neither, and Edit needs a Read first, so the run cannot change those files."
+    echo "  Replace them with the snippet's env rules, which skip examples:"
+    jq -r '.permissions.deny[] | select(contains(".env"))' "$snippet" | sed 's/^/    /'
+    echo "  $settings was left unchanged."
+  } >&2
+}
+
 link_guardrails() {
   link_guardrail "$REPOSITORY_ROOT/guardrails/adapters/claude/hook.sh" "$profile_dir/.claude/hooks/guardrails-claude.sh"
   link_guardrail "$REPOSITORY_ROOT/guardrails/adapters/codex/guardrails.rules" "$profile_dir/.codex/rules/guardrails.rules"
@@ -163,6 +205,7 @@ link_guardrails() {
   echo "Done. Global instructions were left unchanged."
   echo "Claude Code: merge the permissions block of guardrails/settings.snippet.json into ~/.claude/settings.json;"
   echo "  also its hooks block when you link skills instead of using the plugin (the plugin registers the hook)."
+  warn_broad_env_rules
   if [[ -d "$profile_dir/.hermes" ]]; then
     echo "Hermes: the autopilot profile wires the hook itself; for another profile, merge guardrails/adapters/hermes/config.snippet.yaml."
   fi

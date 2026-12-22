@@ -179,7 +179,7 @@ Most AI-built apps ship without a single alarm. The [monitoring](skills/operatio
 /plugin install ai-fullstack --marketplace cladjules/ai-fullstack
 ```
 
-Then merge the `permissions` block of [`guardrails/settings.snippet.json`](guardrails/settings.snippet.json) into `~/.claude/settings.json` once.
+Then merge the `permissions` block of [`guardrails/settings.snippet.json`](guardrails/settings.snippet.json) into `~/.claude/settings.json` once. Keep example env files such as `.env.example` readable: a broad `Read(**/.env*)` rule matches them too and stops headless runs from editing them.
 
 <details>
 <summary>Codex, older Claude Code versions, and the guard for Codex and Hermes</summary>
