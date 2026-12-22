@@ -439,6 +439,22 @@ check_read deny "$repo_root/apps/web/.env.production.local"
 check_read deny "$repo_root/.envrc"
 check_read allow "$repo_root/.env.example"
 check_read allow "$repo_root/src/env.ts"
+# settings.snippet.json's Read deny rules cover each secret env file and no example.
+snippet_decision() { # prints deny when a Read(**/...) deny rule of the snippet matches the file name $1
+  local rule name
+  while IFS= read -r rule; do
+    name="${rule#Read(\*\*/}"
+    name="${name%)}"
+    # shellcheck disable=SC2053 # $name is the rule's glob.
+    [[ "$1" == $name ]] && { echo deny; return; }
+  done < <(jq -r '.permissions.deny[] | select(startswith("Read(**/"))' "$here/settings.snippet.json")
+}
+for f in .env .env.local .env.development .env.production .env.staging .env.test .env.production.local prod.env .envrc; do
+  check_adapter deny "$(snippet_decision "$f")" "settings snippet denies $f"
+done
+for f in .env.example .env.sample .env.template .env.dist; do
+  check_adapter "" "$(snippet_decision "$f")" "settings snippet leaves $f readable"
+done
 adapter_read_decision() {
   jq -n --arg t "$1" --arg f "$2" --arg d "$3" '{tool_name:$t,tool_input:{file_path:$f,path:$f},cwd:$d}' |
     CLAUDE_PROJECT_DIR="$3" bash "$here/adapters/claude/hook.sh" |
@@ -477,6 +493,7 @@ check_adapter block "$(hermes_decision read_file '{"path":".env"}' "$repo_root")
 check_adapter "" "$(hermes_decision read_file '{"path":".env.example"}' "$repo_root")" 'Hermes read_file .env.example'
 check_adapter block "$(hermes_decision search_files '{"pattern":"KEY","path":".env.production"}' "$repo_root")" 'Hermes search_files in .env.production'
 check_adapter block "$(hermes_decision search_files '{"pattern":"KEY","path":".","file_glob":".env*"}' "$repo_root")" 'Hermes search_files glob .env*'
+check_adapter "" "$(hermes_decision search_files '{"pattern":"KEY","path":".","file_glob":".env.dist"}' "$repo_root")" 'Hermes search_files glob .env.dist'
 check_adapter "" "$(hermes_decision search_files '{"pattern":"TODO","path":"src"}' "$repo_root")" 'Hermes search_files src'
 opens_env='{"code":"print(open(\".env\").read())"}'
 deletes='{"code":"import shutil\nshutil.rmtree(\"build\")"}'

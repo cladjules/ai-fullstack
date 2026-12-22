@@ -37,7 +37,7 @@ Applies to every agent, whether or not its tool can enforce it (enforcement live
 - `main` and `develop` are protected: never commit, merge, rebase, cherry-pick, revert, `am`, move with `reset`, or `pull` (except `--ff-only`) on them, and never push to them. Do all of these freely on any other branch, including creating and switching branches, then open a PR (`skills/reviews/pull-requests/SKILL.md`).
 - Delete, move, and write files freely inside the project folder, `/tmp` and `/private/tmp` (Claude's temp folders live there), `$TMPDIR`, and the agent's own memory and plans folders, but not the project folder itself or its `.git`. Delete with `rm` or `mv`, not inline code (`python -c`, `node -e`), so the guard can check the paths.
 - Ask the user before force pushes, deleting a remote branch, pushing tags, `gh pr merge`, `gh api` writes, and git writes that can lose work or change shared refs or config (deleting, renaming, or force-moving a branch, discarding uncommitted changes with `reset --hard`, `restore <path>`, or `checkout -- <path>`, `clean`, `tag`, `config`, `stash`, `remote`, `worktree`, submodule changes, `gc`, `prune`), and before deleting, moving, or writing files anywhere else, `sudo`, or `curl`/`wget` that send data or write files.
-- Never read secrets or `.env*` files (`skills/coding/skills/secrets.md`).
+- Never read secrets or env files such as `.env`, `.env.local`, or `prod.env` (`skills/coding/skills/secrets.md`). Examples (`.env.example`, `.sample`, `.template`, `.dist`) hold only key names and stay readable.
 
 ## TypeScript
 

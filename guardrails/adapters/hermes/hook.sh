@@ -37,7 +37,7 @@ case "$tool" in
   read_file | search_files)
     glob="$(field .tool_input.file_glob)"
     case "$glob" in
-      *example* | *sample* | *template*) ;;
+      *example* | *sample* | *template* | *.dist) ;;
       *.env*) out="$(printf 'deny\t%s' "Searching env files is blocked: they hold secret values (guardrails).")" ;;
     esac
     target="$(field .tool_input.path)"
