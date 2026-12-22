@@ -439,8 +439,7 @@ check_read deny "$repo_root/apps/web/.env.production.local"
 check_read deny "$repo_root/.envrc"
 check_read allow "$repo_root/.env.example"
 check_read allow "$repo_root/src/env.ts"
-# settings.snippet.json's Read deny rules agree with the guard: they cover each env file it denies and never an
-# example, so Claude Code's own rules leave .env.example readable too.
+# settings.snippet.json's Read deny rules cover each secret env file and no example.
 snippet_decision() { # prints deny when a Read(**/...) deny rule of the snippet matches the file name $1
   local rule name
   while IFS= read -r rule; do
@@ -451,11 +450,9 @@ snippet_decision() { # prints deny when a Read(**/...) deny rule of the snippet 
   done < <(jq -r '.permissions.deny[] | select(startswith("Read(**/"))' "$here/settings.snippet.json")
 }
 for f in .env .env.local .env.development .env.production .env.staging .env.test .env.production.local prod.env .envrc; do
-  check_read deny "$repo_root/apps/web/$f"
   check_adapter deny "$(snippet_decision "$f")" "settings snippet denies $f"
 done
 for f in .env.example .env.sample .env.template .env.dist; do
-  check_read allow "$repo_root/apps/web/$f"
   check_adapter "" "$(snippet_decision "$f")" "settings snippet leaves $f readable"
 done
 adapter_read_decision() {

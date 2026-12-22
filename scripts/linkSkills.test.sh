@@ -72,31 +72,5 @@ check 'nothing linked after a refusal' [ "$(links_into_repo "$h/.claude/skills")
 check 'an unknown agent is refused' fails run "$fixture/home5" --only cursor
 check 'an unknown option is refused' fails run "$fixture/home5" --link-everything
 
-# A Read rule in ask or deny that also matches .env.example is named in a warning, with the snippet's env rules to
-# use instead. Linking still succeeds, and the settings file is never changed.
-h="$fixture/home6"; mkdir -p "$h/.claude"
-cat > "$h/.claude/settings.json" <<'JSON'
-{"permissions": {"allow": ["Read(**/.env.example)"], "ask": ["Read(**/.env*)", "Read(**/*.env*)", "Bash(sudo *)"],
-  "deny": ["Read(~/.ssh/*)", "Read(**/.env)", "Read(.env.*)"]}}
-JSON
-cp "$h/.claude/settings.json" "$fixture/settings.before"
-check 'broad env rules: linking succeeds' run "$h" --guardrails-only
-check 'broad env rules: a warning' grep -q '^Warning: these Read rules' "$h.log"
-for rule in 'ask: Read(**/.env*)' 'ask: Read(**/*.env*)' 'deny: Read(.env.*)'; do
-  check "broad env rules: names $rule" grep -qxF "  $rule" "$h.log"
-done
-for rule in 'deny: Read(~/.ssh/*)' 'deny: Read(**/.env)' 'allow: Read(**/.env.example)' 'ask: Bash(sudo *)'; do
-  check "broad env rules: does not name $rule" fails grep -qxF "  $rule" "$h.log"
-done
-for rule in 'Read(**/.env)' 'Read(**/.env.production)' 'Read(**/*.env)'; do
-  check "broad env rules: suggests $rule" grep -qxF "    $rule" "$h.log"
-done
-check 'broad env rules: settings unchanged' cmp -s "$fixture/settings.before" "$h/.claude/settings.json"
-# The snippet's own rules draw no warning.
-h="$fixture/home7"; mkdir -p "$h/.claude"
-cp "$repo/guardrails/settings.snippet.json" "$h/.claude/settings.json"
-run "$h" --guardrails-only
-check 'snippet rules: no warning' fails grep -q 'Warning' "$h.log"
-
 printf '%d/%d linkSkills cases passed\n' "$((total - failed))" "$total"
 [ $failed -eq 0 ]

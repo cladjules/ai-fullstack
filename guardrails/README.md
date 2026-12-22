@@ -24,6 +24,4 @@ The core follows `cd` and subshells within a command, and ignores data heredocs 
 
 With the plugins, the Claude Code plugin registers the hook itself, and `npm run guardrails:link` links the Codex rules and the Hermes adapter (`npm run skills:link` links them too, with the Claude hook script into `~/.claude/hooks/`). Merge the permissions in `settings.snippet.json` into `~/.claude/settings.json` once, and its hooks block only when you link skills instead of using the plugin; it is not applied automatically because that file also holds personal settings.
 
-Keep example env files (`.env.example`, `.sample`, `.template`, `.dist`) readable. A broad read rule such as `Read(**/.env*)` matches them too: in deny it blocks them, and in ask it blocks a headless run, where nobody answers, so that run cannot edit them. Use the snippet's env rules instead; `npm run guardrails:link` warns about such a rule.
-
 The Claude Code and Hermes adapters read each call with `jq`, which must be installed where the agent runs (macOS 15 ships it). Without it they block every call, and say so, rather than let calls through unchecked; they block too when the guard itself fails.
