@@ -66,7 +66,16 @@ git diff --name-only
 
 Use `<base>...HEAD` for committed branch changes and plain `git diff` for uncommitted changes. Read the changed files or relevant hunks as needed to write an accurate title and body.
 
-6. Check the latest scheduled E2E and accessibility run on the base branch, the daily job named in the stack profile (for example `gh run list --workflow <daily workflow> --limit 3`, then `gh run view <id> --log-failed` for any failure). Do this for every PR, hotfixes and dependency or config PRs included:
+6. Check the size. From the stats above, count the changed lines without lockfiles, generated code, and snapshots. A PR over about 400 changed lines, or one that mixes changes a reviewer would judge apart (a refactor and a feature, two unrelated fixes), gets a weaker review. Split it when its parts can ship apart:
+
+- a refactor or rename that changes no behavior goes first, on its own;
+- a migration that adds a column or table ships before the code that uses it (`../../operations/deploy-rollback/SKILL.md`, expand/contract);
+- an unrelated fix gets its own PR;
+- a large feature lands in steps behind a flag, each step with its tests.
+
+Put each part on its own branch from the base branch; a part that needs another opens after that one merges. Ask the user before splitting work they asked for as one PR. An agent working unattended does not split on its own. When the PR stays large, end the Summary with one line saying why: `Size: 620 lines, one migration and its only caller.`
+
+7. Check the latest scheduled E2E and accessibility run on the base branch, the daily job named in the stack profile (for example `gh run list --workflow <daily workflow> --limit 3`, then `gh run view <id> --log-failed` for any failure). Do this for every PR, hotfixes and dependency or config PRs included:
 
 - Report every failure to the user, whether or not it relates to this change, and state the latest result in the PR's Testing section.
 - When this change fixes or touches a reported failure, reproduce it locally first; for an accessibility rule, run the same engine on the changed markup instead of guessing.

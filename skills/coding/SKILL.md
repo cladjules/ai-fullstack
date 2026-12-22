@@ -80,6 +80,7 @@ For any new project or non-trivial feature, plan before changing files:
 - Add new dependencies only when they remove meaningful complexity or match an established project pattern.
 - Never downgrade a dependency, directly or through an override or resolution. When an install or upgrade only works with an older version, stop and ask the user.
 - Keep implementation plans concrete: list the files/modules to create or edit and what changes in each.
+- Plan pull requests a reviewer can read well: about 400 changed lines at most, lockfiles, generated code, and snapshots aside. When the work is bigger, list the pull requests in order (a refactor first, a migration before the code that uses it, unrelated fixes apart, a large feature in steps behind a flag) — see `skills/reviews/pull-requests/SKILL.md`, Workflow. Before planning a large change, check whether less code solves the same problem.
 - For a change that touches money or value transfer, authentication or authorization, personal data, or a schema, add a short threat model to the plan, about five lines: what is at risk, who could attack it (an anonymous visitor, a second normal account, a stolen token), the rules that must always hold (no cross-user access, no unauthenticated mutation, no write-once field overwritten, fail closed when a dependency is down), and a test for each rule. Put it in the PR description so `code-review`'s security pass starts from it.
 
 ---
