@@ -25,6 +25,10 @@ Tooling: Vitest is preferred for ESM and Next.js projects. Use Jest only when th
 - Use `describe` blocks to group related cases.
 - Write `it` / `test` names as readable requirements.
 - Mock databases, APIs, SDKs, queues, storage, and email providers at the module boundary with `vi.mock` / `jest.mock`.
+- Never mock the module under test or logic it owns: a test that asserts what its own mock returns proves nothing.
+- Assert the result or the stored effect. Asserting that a mock was called is the test only when the call is the behavior (an email sent, an event published), and then assert its arguments.
+- Make each mock fail the way the real dependency can (an error, a timeout, an empty result) in at least one test, so the failure path is covered.
+- A test with the database or queue mocked is a unit test. The integration test for that boundary runs against the real thing (a test database, a local queue).
 - Keep tests deterministic. Avoid live network calls, uncontrolled `Date.now()`, `Math.random()`, timers, or shared state.
 
 ```ts
