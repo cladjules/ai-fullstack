@@ -1,5 +1,5 @@
 name: autopilot
-version: 0.4.8
+version: 0.5.0
 description: >-
   One project's autopilot. On a schedule the agent checks what needs attention through its own connections:
   GitHub (last night's test run, review comments and failing CI on its pull requests) and the project's
