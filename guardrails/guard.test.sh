@@ -373,7 +373,7 @@ check_path allow "$repo_root" "$repo_root" "$HOME/.claude/plans/plan.md" "$HOME/
 
 # Claude adapter: payload JSON in, permissionDecision JSON out; the project comes from CLAUDE_PROJECT_DIR.
 adapter_decision() {
-  jq -n --arg c "$1" --arg d "$2" '{tool_input:{command:$c},cwd:$d}' |
+  jq -n --arg c "$1" --arg d "$2" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
     CLAUDE_PROJECT_DIR="$3" bash "$here/adapters/claude/hook.sh" |
     jq -r '.hookSpecificOutput.permissionDecision // empty'
 }
@@ -484,6 +484,30 @@ check_adapter block "$(hermes_decision execute_code "$opens_env" "$repo_root")" 
 check_adapter approve "$(hermes_decision execute_code "$deletes" "$repo_root")" 'Hermes execute_code deletes'
 check_adapter "" "$(hermes_decision execute_code '{"code":"print(1 + 1)"}' "$repo_root")" 'Hermes execute_code harmless'
 check_adapter "" "$(hermes_decision web_search '{"query":"x"}' "$repo_root")" 'Hermes other tool passes'
+
+# Both adapters fail closed. Without jq they can't read the call, a payload with no tool name can't be checked,
+# and a guard that fails did not check it: each is blocked, since printing nothing would let the call through.
+no_jq="$fixture/no-jq-bin"
+mkdir -p "$no_jq"
+for bin in cat dirname readlink; do ln -s "$(command -v "$bin")" "$no_jq/$bin"; done
+bash_bin="$(command -v bash)"
+hermes_push='{"tool_name":"terminal","tool_input":{"command":"git push origin main"},"cwd":"/tmp"}'
+claude_push='{"tool_name":"Bash","tool_input":{"command":"git push origin main"},"cwd":"/tmp"}'
+hermes_action() { jq -r '.action // empty'; }
+claude_action() { jq -r '.hookSpecificOutput.permissionDecision // empty'; }
+check_adapter block "$(printf '%s' "$hermes_push" | env -i HOME="$HOME" PATH="$no_jq" "$bash_bin" "$here/adapters/hermes/hook.sh" | hermes_action)" 'Hermes without jq blocks'
+check_adapter deny "$(printf '%s' "$claude_push" | env -i HOME="$HOME" PATH="$no_jq" "$bash_bin" "$here/adapters/claude/hook.sh" | claude_action)" 'Claude without jq denies'
+check_adapter block "$(printf '{}' | bash "$here/adapters/hermes/hook.sh" | hermes_action)" 'Hermes payload with no tool name blocks'
+check_adapter deny "$(printf '{}' | bash "$here/adapters/claude/hook.sh" | claude_action)" 'Claude payload with no tool name denies'
+broken="$fixture/broken-guard"
+mkdir -p "$broken/adapters/hermes" "$broken/adapters/claude"
+cp "$here/adapters/hermes/hook.sh" "$broken/adapters/hermes/"
+cp "$here/adapters/claude/hook.sh" "$broken/adapters/claude/"
+printf '#!/usr/bin/env bash\nexit 3\n' >"$broken/guard.sh"
+hermes_npm='{"tool_name":"terminal","tool_input":{"command":"npm test"},"cwd":"/tmp"}'
+claude_npm='{"tool_name":"Bash","tool_input":{"command":"npm test"},"cwd":"/tmp"}'
+check_adapter block "$(printf '%s' "$hermes_npm" | bash "$broken/adapters/hermes/hook.sh" | hermes_action)" 'Hermes with a failing guard blocks'
+check_adapter deny "$(printf '%s' "$claude_npm" | bash "$broken/adapters/claude/hook.sh" | claude_action)" 'Claude with a failing guard denies'
 
 printf '%d/%d guard cases passed\n' "$((total - failed))" "$total"
 [ $failed -eq 0 ]
