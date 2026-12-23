@@ -1,0 +1,57 @@
+# tests-changed (scaffolded by project-setup): steps, not a workflow. Paste them into the project's per-PR
+# check job (the one that already runs lint and tests on every PR), right after its checkout. A job of its
+# own would bill a whole minute on every push for seconds of work.
+#
+# That job then needs, beside what it already has:
+#   permissions:
+#     contents: read
+#     issues: write
+#     pull-requests: write
+# and its checkout must keep no token, so the PR's own code (the install, the tests) cannot read it; only
+# the step that posts receives it:
+#   - uses: actions/checkout@v5
+#     with:
+#       fetch-depth: 0
+#       persist-credentials: false
+# Add a concurrency group per PR with cancel-in-progress, so two pushes never write the comment at once.
+#
+# It never fails the build: a failure in either step leaves the checks after it running. The report is
+# written outside the checkout, so a format or lint step never sees it. scripts/ci/testsChanged.sh is
+# copied unchanged. See regression-testing, Trust The Tests.
+
+- name: List changes to existing tests
+  id: tests-changed
+  # A bot's token that cannot label or comment (Dependabot's) skips both steps; its updates do not touch tests.
+  if: github.actor != 'dependabot[bot]'
+  continue-on-error: true
+  env:
+    BASE_REF: origin/${{ github.base_ref }}
+  run: |
+    bash scripts/ci/testsChanged.sh "$BASE_REF" > "$RUNNER_TEMP/tests-changed.md"
+    cat "$RUNNER_TEMP/tests-changed.md" >> "$GITHUB_STEP_SUMMARY"
+
+- name: Label the PR and keep one comment up to date
+  # A fork's token cannot write to the PR; the job summary above still lists the changes.
+  if: steps.tests-changed.outcome == 'success' && github.event.pull_request.head.repo.full_name == github.repository
+  continue-on-error: true
+  env:
+    GH_TOKEN: ${{ github.token }}
+    PR: ${{ github.event.pull_request.number }}
+    REPO: ${{ github.repository }}
+    REPORT: ${{ runner.temp }}/tests-changed.md
+  run: |
+    existing="$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+      --jq '.[] | select(.body | startswith("<!-- tests-changed -->")) | .id' | head -1)"
+    if [ -s "$REPORT" ]; then
+      gh label create tests-changed --repo "$REPO" --color D93F0B \
+        --description "Existing tests changed: a reviewer checks each one" 2>/dev/null || true
+      gh pr edit "$PR" --repo "$REPO" --add-label tests-changed
+      if [ -n "$existing" ]; then
+        gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@"$REPORT" > /dev/null
+      else
+        gh pr comment "$PR" --repo "$REPO" --body-file "$REPORT"
+      fi
+    else
+      gh pr edit "$PR" --repo "$REPO" --remove-label tests-changed 2>/dev/null || true
+      if [ -n "$existing" ]; then gh api -X DELETE "repos/$REPO/issues/comments/$existing"; fi
+    fi

@@ -1,6 +1,6 @@
 {
   "name": "ai-fullstack",
-  "version": "0.5.14",
+  "version": "0.5.15",
   "description": "Engineering skills for AI coding agents (coding, reviews, testing, operations, project setup, autopilot). The command guardrails for Codex are its rules file, installed separately.",
   "author": {
     "name": "cladjules",
