@@ -22,7 +22,7 @@ When the profile is missing, run `project-setup` for the PR conventions rather t
 
 Create a GitHub pull request from the current repository state using `gh`, always targeting the base branch.
 
-Use this workflow when the user asks to create a PR, open a pull request, raise a PR, publish current changes, or turn the current branch into a PR. When the user asks to pick up, address, or fix the review comments on an open PR, follow Address Review Comments below.
+Use this workflow when the user asks to create a PR, open a pull request, raise a PR, publish current changes, or turn the current branch into a PR. When the user asks to pick up, address, or fix the review comments on an open PR, follow Address Review Comments below; to fix its conflicts with the base branch, Resolve Conflicts With The Base.
 
 ## Workflow
 
@@ -256,7 +256,7 @@ When the user asks to pick up the comments on an open PR, or an always-on agent 
 3. **Decide each one:** change it, answer it (a question needs a reply, not a change), or push back once with the reason and let the reviewer decide. Never skip a comment silently.
 4. **Acknowledge before working,** so the reviewer sees it was picked up: a 👍 on each comment you will act on, and on a comment that tells you to go ahead ("ok, do the fixes"). React on a review-thread comment with `gh api -X POST repos/{owner}/{repo}/pulls/comments/{comment_id}/reactions -f content=+1`, and on a conversation comment with `.../issues/comments/{comment_id}/reactions`. A comment you will answer or push back on gets its reply instead (step 7), not a 👍. A review summary takes no reactions, so acknowledge it with a short conversation comment ("On it: 3 changes, 1 question to answer").
 5. **Make the changes** on the PR's branch, following `coding`, with tests for any behavior change. Group related fixes into commits in the project's commit style (for example `fix: validate the refund amount`), and run lint, type checks, and tests before pushing.
-6. **Push normally.** Never force-push a branch under review unless the reviewer asks; it hides what changed between rounds.
+6. **Resolve conflicts, then push normally.** When the branch no longer merges cleanly into the base branch, resolve that first (Resolve Conflicts With The Base below). Never force-push a branch under review unless the reviewer asks; it hides what changed between rounds.
 7. **Reply in each thread** with what changed and the commit, the answer, or the reason for pushing back: `gh api repos/{owner}/{repo}/pulls/{number}/comments/{comment_id}/replies -f body='Done in abc1234: ...'`. Answer conversation comments in the conversation.
 8. **Say the round is done** in one conversation comment, so the reviewer knows without opening every thread: "Fixes pushed in `abc1234`, `def5678`: 3 changed, 1 answered, 1 pushed back (see the threads). Review requested again." Post it with `gh pr comment {number} --body-file <file>`.
 9. **Leave resolving to the reviewer.** Do not resolve threads yourself: the reviewer resolving one is the confirmation that it is fixed, and branch protection may require it.
@@ -266,6 +266,24 @@ When the user asks to pick up the comments on an open PR, or an always-on agent 
 The guardrails let these feedback calls through without asking (reactions, thread replies, conversation comments, requesting review), so an unattended agent can post them too; anything else that writes through `gh api` still asks.
 
 Report per comment: changed (with the commit), answered, or pushed back, then the checks run and who was asked to review again.
+
+## Resolve Conflicts With The Base
+
+After fixing an open PR (review comments, failing CI), check before pushing that the branch still merges cleanly into the base branch. A PR with conflicts gets no CI run and cannot merge, so a fix pushed onto one is not finished.
+
+1. **Check without touching the working tree** (`merge-tree --write-tree` needs git 2.38 or later):
+
+   ```bash
+   git fetch origin <base>
+   git merge-tree --write-tree --name-only --no-messages HEAD origin/<base>
+   ```
+
+   Exit 0: it merges cleanly, so push without merging the base in; a merge with nothing to resolve only adds noise between review rounds. Exit 1: the lines after the first name the conflicting files.
+2. **Merge, never rebase:** `git merge origin/<base>`. A rebase rewrites the reviewed commits and needs a force push.
+3. **Resolve each file by intent, not by picking a side:** read what the base changed (`git log -p HEAD..origin/<base> -- <file>`) and keep both changes. Regenerate a lockfile with the package manager's install from the merged manifest; never edit one by hand.
+4. **Run lint, type checks, and tests again** before committing the merge.
+5. **Stop when it needs a decision:** when both sides changed the same behavior in different ways and neither the PR, its ticket, nor the base's commits say which should win, run `git merge --abort`, push the fixes alone, and name the files and the question in the round's summary comment, or in a PR comment when there is none.
+6. **Say so** in the round's summary comment: "Merged `main` to resolve conflicts in `cart.ts`, `checkout.ts`."
 
 ## Review Outcome
 
