@@ -58,7 +58,7 @@ Three passes on one model tend to miss the same bugs: a different focus changes 
 Pass B does not only pattern-match. Before reviewing, it builds a short threat model of the change, then tries to break it:
 
 - **Assets** the diff touches: sessions, funds or payments, PII, ownership, admin operations, tenant data, secrets.
-- **Roles and attackers**: anonymous visitor, authenticated low-privilege user, a second normal account, a cross-tenant user, a stolen token, a malicious upload or prompt.
+- **Roles and attackers**: anonymous visitor, authenticated low-privilege user, a second normal account, a cross-tenant user, a stolen token, a malicious upload or prompt, a script repeating one request thousands of times.
 - **Invariants** the change must preserve: no cross-user or cross-tenant access, no unauthenticated mutation, no privileged action without authorization, no write-once field overwritten, no secret in client output, no fail-open when a dependency is unavailable.
 - For each invariant, construct the concrete request or state that would violate it and check whether the diff allows it. Report a violation as a finding with its exploit path, as a reachable scenario — never as a theoretical concern.
 
@@ -177,6 +177,7 @@ State each axis explicitly when any one of them is below "good," and do not let 
 
 - Correctness and edge cases, including concurrency and partial failure.
 - Authentication, authorization, validation, secrets, PII, and safe error handling. Check secrets against the rules in `../../coding/skills/secrets.md`: no value in the repository or `.env.example`, server secrets kept out of client code and responses, none in logs, telemetry, or URLs, least access, and a new key named in the PR description.
+- Abuse limits (`../../coding/SKILL.md`, Implementation): a new or changed route people abuse (sign-in, sign-up, one-time codes, password reset, a proxy to an RPC or paid API, AI, expensive search or export) with no rate limit at the edge or in the app is a P2, and a P1 when each call spends money or sends a message (an AI call, paid RPC quota, an SMS or email). A proxy that forwards any method, or unbounded batches or scans, is a P1. A catch-all route that queries the database before checking its parameters is a P3.
 - Accessibility for diffs that touch UI: apply `../../coding/skills/accessibility.md`'s checklist to the changed components (labels and names, keyboard and focus, contrast, errors, motion). A failure that stops a keyboard or screen-reader user from completing the changed flow is at least `P2`.
 - For diffs that change what a page shows: read the PR's screenshots comment and compare before and after, at both widths, against what the diff should and should not change. A UI change with no screenshots, when the project runs the PR screenshots job, is a P2 unless the PR says why (no preview, a page behind sign-in).
 - API/schema compatibility, migrations, deployment order, and rollback safety.

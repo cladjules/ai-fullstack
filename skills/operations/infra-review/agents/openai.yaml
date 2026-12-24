@@ -1,4 +1,4 @@
 interface:
   display_name: "Infrastructure Review"
-  short_description: "Review availability, multi-AZ redundancy, recovery, and scaling limits"
+  short_description: "Review availability, multi-AZ redundancy, exposure, recovery, and scaling limits"
   default_prompt: "Use $infra-review to review this system's availability, recovery, and scalability."

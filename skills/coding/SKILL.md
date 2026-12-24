@@ -122,6 +122,9 @@ When implementing:
 - Add debug logs across the project when relevant, especially at important boundaries, state transitions, external integrations, and failure paths.
 - Keep debug logs useful and safe: include enough context to diagnose issues, but never log secrets, credentials, tokens, connection strings, raw PII, or sensitive payloads.
 - For all HTTP endpoints, sanitize error responses. Never return raw internal errors, stack traces, SQL errors, connection strings, credentials, provider responses, or implementation details to users.
+- Rate-limit the routes people abuse: sign-in, sign-up, one-time codes and password reset, a proxy to an RPC or another paid API, AI endpoints, and expensive search or export. Key the limit on the address, plus the account or wallet once known, and answer 429 with `Retry-After`. Use the firewall's rate-limit rule where the stack profile's Firewall row has one, and add a per-account limit in the app (Redis or the host's store) for what an address limit cannot see.
+- A proxy to an RPC provider or another paid API keeps the key on the server and forwards only what the app needs: an allowlist of methods (on a chain RPC, never `debug_*`, `admin_*`, `personal_*`, or `txpool_*`), a cap on batch size and on scans (the block range of `eth_getLogs`; no `getProgramAccounts` without filters), and a timeout. Without these, anyone can spend the project's quota through it.
+- A catch-all or dynamic route checks the shape of its parameters before it reads the database, and answers 404 for one that cannot match, so a scanner's request costs no query.
 
 Project preferences:
 
@@ -221,6 +224,7 @@ Before marking a task complete, verify:
 - [ ] Endpoint/API documentation and local OpenAPI JSON/HTML generation helpers were updated when relevant
 - [ ] HTTP endpoint `httpyac` tests were added or updated when relevant
 - [ ] HTTP endpoint errors return sanitized user-facing messages and do not leak internal details
+- [ ] Routes people abuse have a rate limit, and a proxy to an RPC or paid API forwards only allowed methods within bounds
 - [ ] No unrelated user work was reverted
 - [ ] No hardcoded secrets or API keys were introduced
 - [ ] Relevant tests/checks were run or clearly reported as not run

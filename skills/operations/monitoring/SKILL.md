@@ -34,6 +34,8 @@ An alarm nobody owns, or that nobody can act on, is deleted rather than tuned. D
 | Database path | Duration for every budgeted query path, rows examined versus returned, pool saturation, lock waits |
 | Payment or value transfer | Attempted, authorized, settled, rolled back, reconciliation mismatches |
 | Chain or RPC submission | Submitted, confirmed, reverted, age of pending, nonce gaps, sponsorship failures |
+| Chain RPC reads and indexer | Calls per provider by failure class (throttled 429, 5xx, timeout, JSON-RPC error), latency, switches to the fallback provider, indexer lag (chain head minus last indexed block) |
+| Edge and firewall | Requests allowed, challenged, and blocked, per rule; 429s per rate-limited route; 404s apart from 5xx (usually built in) |
 | Cache | Hit ratio, stale serves, revalidation failures |
 | Auth | Sign-in success and failure, session creation, privilege-escalation denials |
 | Derived data | Freshness age against its stated SLA, backfill progress, divergence from source |
@@ -95,6 +97,7 @@ The signals above show whether something broke. The numbers a team watches day t
 - Give every alarm a recovery condition so it resolves on its own.
 - Add a staleness alarm for every job and every derived value: "no successful run in N" is the only alarm that catches work that stopped happening. An error-rate alarm cannot see a job that no longer runs.
 - Pair every quota-limited or credit-limited provider with an alarm that fires before the hard failure, not at it.
+- **Tell a throttle from an outage.** For a provider that rate-limits, a chain RPC above all, alarm on 429s apart from 5xx and timeouts, and on the project's own indexer lag apart from both. Each has a different first step: 429s mean the project, or another tenant on the same outgoing address, is over the limit (move to a keyed endpoint or the fallback); 5xx or timeouts mean the provider is down (check its status page, switch providers); lag while calls succeed means the indexer is stuck (restart it, check its cursor).
 - Alarm on reconciliation mismatch wherever two systems must agree, such as a database row against on-chain or provider state.
 
 ## Starting Thresholds
@@ -111,6 +114,8 @@ Where a threshold comes from matters more than the number. One latency number fo
 | Scheduled job: staleness | no successful run in 2× its interval; missing data breaches | The only alarm that sees a job that stopped running |
 | Queue | oldest message older than 2× its normal processing time; any dead letter | Backlog, not depth, is what users feel |
 | External provider | error rate above 10% over 10 min with a minimum count; credits or quota below 20% left, or under a week at the current burn | Fires before the hard failure, not at it |
+| Chain RPC and indexer | 429s above 5% of calls over 10 min, apart from 5xx and timeouts above 10%; indexer lag above its freshness target for 10 min | A throttle, an outage, and a stuck indexer each need a different first step |
+| Edge (firewall) | blocked or challenged requests above 10 times their 7-day baseline for 15 min, to chat; any challenge on a receiver route | A flood shows at the edge before the app's errors move; the first step is the attack switch in the Firewall row |
 | Platform | any function timeout; the platform's built-in 5xx and usage anomaly alarms | Built in: enable them and choose the severity that notifies |
 | Page speed (Core Web Vitals) | p75 LCP > 2.5 s, INP > 200 ms, CLS > 0.1 over a day | Google's "good" limits |
 
@@ -213,7 +218,7 @@ Every production failure comes back as a better signal, a test, or a rule, so th
 
 While it is happening:
 
-- Stop the damage before looking for the cause: roll back the last deploy if the failure started near one (see `../deploy-rollback`), or pause the affected flow.
+- Stop the damage before looking for the cause: roll back the last deploy if the failure started near one (see `../deploy-rollback`), or pause the affected flow. During a flood (blocked, challenged, or rate-limited requests far above baseline, or spend jumping), the owner the stack profile's Firewall row names turns on the attack switch it records, then tightens the rate limit on the route being hit.
 - Confirm the fix with the same signal that detected the failure, not just the alarm going quiet.
 - Record every manual data fix (an edited row, a re-sent payout, a forced state): what changed and why. A manual fix means a guard is missing, so it becomes a follow-up.
 

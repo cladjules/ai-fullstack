@@ -63,14 +63,14 @@ Read every source the stack profile lists, production only, through the connecti
 | **The project's code, reproducible** | A fix pull request: a test that fails on the error first, at the lowest layer that shows it (`regression-testing`), then the fix, opened with the `pull-requests` skill and labeled `agent`. Its Proof table names the error group: source, signature, count, and first seen. Its Summary names the pull request that introduced the error (`Introduced by: #N`, see `pull-requests`, PR Body): the deploy match, or `git blame` on the failing lines when no deploy matches. One pull request per cause. |
 | **The project's code, not reproducible** | No guessed fix. Report the diagnosis and what would settle it; a pull request that adds a tagged error-level log at the failure path is fine. |
 | **Configuration** | The exact step: which variable, in which environment, set where. Never read or print a secret's value. |
-| **A provider** | One line with the status link. A pull request that adds a timeout or retries with backoff only when the code has none. |
-| **Bad input or bots** | A pull request that validates the input and answers with a 4xx, or rate-limiting advice. |
+| **A provider** | One line with the status link. A pull request that adds a timeout or retries with backoff only when the code has none. For a chain RPC, a 429 is a throttle, not an outage: the step is a keyed endpoint or the fallback provider (`infra-review`, Dependency Handling). |
+| **Bad input or bots** | A pull request that validates the input and answers with a 4xx, or adds the missing rate limit on the route (`coding`, Implementation). A flood that degrades a user-facing route gets the P1 proposal: turn on the attack switch the stack profile's Firewall row names, for its owner to decide. |
 | **Noise** | A pull request that handles it as an expected outcome or logs it below error level, or an accepted entry in `docs/error-triage.md` with the reason and an expiry of at most 90 days. |
 | **No alarm, or a quiet one** | A `monitoring` follow-up: the alarm or threshold change, which `monitoring`'s alerting reference makes as code once the person approves. |
 
 - **Follow-ups:** every P1, and every P2 that touched users, money, or data, gets `monitoring`'s When Something Breaks follow-ups (alarm, regression test, review rule, resilience). Each becomes a card on the project's board (the Issue tracker row), through the connection the agent has, carrying the signature; without a board connection, list them in the report.
 - **Back:** report it as "fixed but back" with the pull request that fixed it, and treat it as new. The new fix names that pull request too (`Fix that did not hold: #N`), so `review-eval` counts the fix that missed the cause.
-- **Hands off production:** no data fix, deploy, rollback, pause, alarm change, or environment change. Those are the person's, through `deploy-rollback`, `monitoring`'s alerting reference, and the provider.
+- **Hands off production:** no data fix, deploy, rollback, pause, firewall change, alarm change, or environment change. Those are the person's, through `deploy-rollback`, `monitoring`'s alerting reference, and the provider.
 - **Limits:** a cause that failed to get a fix twice is stuck: report it once, then wait for the person.
 
 ## Record

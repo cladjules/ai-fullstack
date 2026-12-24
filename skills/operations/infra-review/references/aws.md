@@ -133,6 +133,38 @@ aws route53domains list-domains --region us-east-1 \
 - ACM certificates of type `IMPORTED` do not renew automatically. Check `NotAfter`.
 - Certificates used by CloudFront live in `us-east-1`. List that region too.
 
+**Origin and exposure** (Edge and Exposure in `../SKILL.md`):
+
+```bash
+# Security groups open to the internet, with the open ports (repeat with Ipv6Ranges[?CidrIpv6=='::/0'])
+aws ec2 describe-security-groups \
+  --query "SecurityGroups[?IpPermissions[?IpRanges[?CidrIp=='0.0.0.0/0']]].{id:GroupId,name:GroupName,ports:IpPermissions[?IpRanges[?CidrIp=='0.0.0.0/0']].[IpProtocol,FromPort,ToPort]}"
+# Which load balancers are internet-facing, and their security groups
+aws elbv2 describe-load-balancers --query 'LoadBalancers[].[LoadBalancerName,Type,Scheme,SecurityGroups]'
+# CloudFront's origin-facing prefix list, to compare with the load balancer's inbound rules
+aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
+  --query 'PrefixLists[].PrefixListId'
+# Distributions: their web ACL, origins, and how many custom headers each origin sends (never the values)
+aws cloudfront list-distributions --query 'DistributionList.Items[].[Id,WebACLId,join(`,`,Origins.Items[].DomainName)]' --output table
+aws cloudfront get-distribution-config --id <dist> --query 'DistributionConfig.Origins.Items[].[Id,DomainName,CustomHeaders.Quantity]'
+# Web ACLs (regional, and CloudFront's in us-east-1), their rules, and what each protects
+aws wafv2 list-web-acls --scope REGIONAL --query 'WebACLs[].[Name,Id]' --output table
+aws wafv2 list-web-acls --scope CLOUDFRONT --region us-east-1 --query 'WebACLs[].[Name,Id]' --output table
+aws wafv2 get-web-acl --name <name> --scope <REGIONAL|CLOUDFRONT> --id <id> \
+  --query 'WebACL.Rules[].[Priority,Name,Statement.ManagedRuleGroupStatement.Name,Statement.RateBasedStatement.Limit]' --output table
+aws wafv2 list-resources-for-web-acl --web-acl-arn <arn>
+# Data stores and admin surfaces with a public address
+aws rds describe-db-instances --query 'DBInstances[?PubliclyAccessible].[DBInstanceIdentifier,Engine]' --output table
+aws eks describe-cluster --name <cluster> --query 'cluster.resourcesVpcConfig.[endpointPublicAccess,publicAccessCidrs]'
+aws s3control get-public-access-block --account-id <account>
+aws s3api get-public-access-block --bucket <bucket>
+```
+
+- **An internet-facing load balancer behind CloudFront** whose security group allows `0.0.0.0/0` answers anyone who finds its DNS name. Restrict inbound to the origin-facing prefix list, and have a listener rule answer 403 to requests without the secret origin header (kept in Secrets Manager and rotated). Or move to a CloudFront VPC origin with an internal load balancer. The prefix list alone admits every CloudFront distribution, not only this one.
+- **An origin with `CustomHeaders.Quantity` of 0** behind a public load balancer has nothing that proves a request came through this distribution.
+- **A web ACL with no rules for the common attacks.** Look for the managed rule groups `AWSManagedRulesCommonRuleSet`, `AWSManagedRulesKnownBadInputsRuleSet`, and `AWSManagedRulesAmazonIpReputationList`, and a rate-based rule for the routes people abuse. A web ACL attached to no resource (`list-resources-for-web-acl` empty, and no distribution names it) protects nothing.
+- **`PubliclyAccessible` on a database,** a public EKS endpoint whose `publicAccessCidrs` is `0.0.0.0/0`, or an account or bucket without all four public access block settings is a finding, even when a password or policy also guards it.
+
 ## Databases
 
 **RDS instances.** Check `MultiAZ`, a standby in a second AZ, the retention period, deletion protection, and storage autoscaling (`MaxAllocatedStorage`). A retention period of `1` usually means the default was never chosen. A retention period of `0` disables automated backups and point-in-time recovery:
@@ -322,6 +354,12 @@ These calls change state, so they are not part of a review. Propose them with th
 | Terraform | `min_size = 1`, `desired_count = 1` | One instance or task |
 | Terraform | One `aws_nat_gateway` for subnets in several AZs | Cross-AZ egress dependency |
 | Terraform | `availability_zone_name` on `aws_efs_file_system`, `ONEZONE_IA` transitions | Single-AZ storage |
+| Terraform | `cidr_blocks = ["0.0.0.0/0"]` on an ingress rule for a port other than 80 or 443 | An admin or data port open to the internet |
+| Terraform | `0.0.0.0/0` ingress on the security group of a load balancer that CloudFront fronts | Origin answers around the edge |
+| Terraform | `publicly_accessible = true` on `aws_db_instance`; `endpoint_public_access = true` with no `public_access_cidrs` on `aws_eks_cluster` | Data store or cluster API on the internet |
+| Terraform | A bucket with no `aws_s3_bucket_public_access_block`, or one with any setting `false` | Bucket can be made public |
+| Terraform | An `aws_wafv2_web_acl` with no managed rule group and no `rate_based_statement` | WAF in name only |
+| CDK | `publiclyAccessible: true` on a database; `Peer.anyIpv4()` on a port other than 80 or 443 | Data store or admin port on the internet |
 | CDK | `removalPolicy: RemovalPolicy.DESTROY`, `autoDeleteObjects: true` | Data deleted with the stack |
 | CDK | `maxAzs: 1`, `natGateways: 1` | Single-AZ VPC or egress |
 | CDK | `multiAz` unset on `rds.DatabaseInstance` | Defaults to single AZ |
