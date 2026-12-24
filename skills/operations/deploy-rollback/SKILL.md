@@ -35,6 +35,7 @@ A platform rollback reverts code, not the database. The schema the new migration
 - Immediately after promotion, run the critical-path smoke check and watch the signals the `../monitoring` plan defined: error rate, p95/p99 latency, and the money/auth outcomes, compared against the pre-deploy baseline.
 - Watch for a stated observation window, not just until the page loads. A regression often appears minutes in, under real traffic.
 - Confirm new instrumentation and alarms are reporting, so the next incident is visible.
+- **On a server or container that serves files from disk** (not a host that serves only the build output), the smoke check also requests what must never be served: `/.env`, `/.git/config`, source maps not meant to be public, and debug routes. Each answers 404 or 403; anything else is a rollback trigger, and the secrets it exposed are rotated (`../../coding/skills/secrets.md`).
 
 ## Rollback Criteria
 

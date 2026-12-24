@@ -92,11 +92,11 @@ It shows every command before running it, and the jobs stay paused until you sta
 | 🔥 | **Reading production errors** | Errors grouped by cause every hour, each ending as a fix PR, a config step, or a missing alarm | [error-triage](skills/operations/error-triage/SKILL.md) |
 | ⚡ | **Performance review** | A decision per read path (live, cached, precomputed), query plans, N+1 counts, and the right indexes | [coding](skills/coding/SKILL.md) · [code-review](skills/reviews/code-review/SKILL.md) |
 | 🏋️ | **Load testing** | A load scenario for every journey; stress, spike, and soak before a launch; p95 checked daily | [load-testing](skills/testing/load-testing/SKILL.md) |
-| 🏗️ | **Infrastructure review** | Single points of failure, restores that were actually tested, failover, and scaling limits, fixed as IaC | [infra-review](skills/operations/infra-review/SKILL.md) |
+| 🏗️ | **Infrastructure review** | Single points of failure, what the internet can reach around the edge, restores that were actually tested, failover, and scaling limits, fixed as IaC | [infra-review](skills/operations/infra-review/SKILL.md) |
 | ↩️ | **A rollback plan** | Migrations that add first and drop later, and a rollback written before the deploy | [deploy-rollback](skills/operations/deploy-rollback/SKILL.md) |
 | 🗄️ | **Database upkeep** | Slow queries, missing, duplicate, and unused indexes, checked monthly | [maintenance](skills/operations/maintenance/SKILL.md) |
 | 📦 | **Dependency updates** | Alerts judged by whether your code can reach them, then fix or acceptance PRs | [dependency-triage](skills/operations/dependency-triage/SKILL.md) |
-| 🔐 | **Security** | Secret and code scanning on every PR, a threat model for risky changes, smart-contract audits | [project-setup](skills/project-setup/SKILL.md) · [solidity-audit](skills/solidity-audit/SKILL.md) |
+| 🔐 | **Security** | Secret and code scanning on every PR, a firewall baseline with rate limits, a threat model for risky changes, smart-contract audits | [project-setup](skills/project-setup/SKILL.md) · [solidity-audit](skills/solidity-audit/SKILL.md) |
 | 🧪 | **A test for every bug** | A regression test that fails before the fix, at the lowest layer that shows the bug | [regression-testing](skills/testing/regression-testing/SKILL.md) |
 | ♿ | **Accessibility** | Accessibility checks inside every browser test, WCAG 2.2 AA | [e2e-testing](skills/testing/e2e-testing/SKILL.md) |
 | 💸 | **Cost and privacy** | Cost and quota alerts, an inventory of personal data, no secrets or PII in logs | [project-setup](skills/project-setup/SKILL.md) |

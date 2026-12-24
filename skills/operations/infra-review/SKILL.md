@@ -1,6 +1,6 @@
 ---
 name: infra-review
-description: Review a system's infrastructure for availability, resilience, and scalability — multi-AZ redundancy, single points of failure, backups and tested restores, RTO/RPO, failover, autoscaling, quotas, and data-tier limits — reading infrastructure-as-code first and the live cloud account read-only second. AWS in depth; the method applies to other clouds and managed platforms. Use for an architecture or production-readiness review, before a launch or traffic increase, after an availability incident, or when a change touches IaC; use load-testing to prove capacity numbers and deploy-rollback for release mechanics.
+description: Review a system's infrastructure for availability, resilience, and scalability — multi-AZ redundancy, single points of failure, what the internet can reach around the edge (an open origin, a public database or admin tool), backups and tested restores, RTO/RPO, failover, autoscaling, quotas, and data-tier limits — reading infrastructure-as-code first and the live cloud account read-only second. AWS in depth; the method applies to other clouds and managed platforms. Use for an architecture or production-readiness review, before a launch or traffic increase, after an availability incident, or when a change touches IaC; use load-testing to prove capacity numbers and deploy-rollback for release mechanics.
 ---
 
 # Infrastructure Review
@@ -33,11 +33,12 @@ Find what takes the service down or loses data before it happens, and say what e
 1. **Set the targets.** Availability target, RPO/RTO per data store, expected peak and 12-month growth, and the cost constraint. As a reference, 99.9% allows about 43 minutes of downtime a month, 99.95% about 22, and 99.99% about 4.
 2. **Map the paths.** Every hop of the request path from DNS to the data store, the async path (queues, jobs, crons, webhooks), and every external dependency. Write it as the tier table in the output.
 3. **Name each tier's failure domain.** Ask, for every component, what happens when one instance, one AZ, the region, or the provider fails. A component that runs in one place is a single point of failure until proven otherwise.
-4. **Check data protection and recovery** (below).
-5. **Check scaling and ceilings** (below).
-6. **Check dependency handling:** timeouts, retries, degradation.
-7. **Check operations:** health checks, deploys across AZs, and whether monitoring sees each failure mode.
-8. **Report** findings ranked by severity, each with an IaC fix, its cost, and how to verify it.
+4. **Check what the internet can reach** (Edge and Exposure, below).
+5. **Check data protection and recovery** (below).
+6. **Check scaling and ceilings** (below).
+7. **Check dependency handling:** timeouts, retries, degradation.
+8. **Check operations:** health checks, deploys across AZs, and whether monitoring sees each failure mode.
+9. **Report** findings ranked by severity, each with an IaC fix, its cost, and how to verify it.
 
 ## Availability
 
@@ -53,6 +54,16 @@ Find what takes the service down or loses data before it happens, and say what e
 - **Hidden single-AZ components:** one NAT gateway serving private subnets in every AZ, block volumes and instance storage, a single-node cache, a one-zone file system, a database or Redis self-hosted on one instance, a cron or scheduler on one machine, a function attached to subnets in one AZ, a bastion everything depends on, and a single third-party provider such as one RPC endpoint, one email sender, or one payment gateway.
 - **DNS and certificates:** certificates renew automatically (imported certificates usually do not), domain registration has auto-renew on, and DNS TTLs allow a failover to take effect within the RTO.
 - **Region strategy is a stated decision.** Most services meet their target with a single region, multiple AZs, and backups copied to another region. Recommend multi-region active/passive or active/active only when the availability target or a regulation requires it, and state its cost and its data-consistency trade-off.
+
+## Edge and Exposure
+
+The edge (a CDN, a WAF, the host's firewall) absorbs floods and scanners only for traffic that has to pass through it. Whatever answers around it takes the flood, and the probes, directly. Automated scanners sweep whole address ranges for open databases, cluster APIs, secret stores, and state files, so a public address is found within hours whether or not anyone links to it.
+
+- **The origin accepts traffic only from the edge.** When a CDN or WAF sits in front of a server the team runs (a load balancer, instances, containers, a Fly or Render app), a request sent straight to the origin is refused. An allowlist of the CDN's addresses alone lets in every other customer of that CDN, so pair it with something only this edge has: CloudFront's origin-facing prefix list plus a secret header the origin checks, or a VPC origin with no public address; Cloudflare's Authenticated Origin Pulls or a Tunnel. A CDN put in front of a managed host leaves the host's own URL open (for example a `*.vercel.app` address behind Cloudflare): block it, or record it as a decision. An origin that answers directly is High: a flood skips every edge rule.
+- **No admin surface on a public address.** Databases, caches, the Kubernetes API, Vault, Grafana, message-broker consoles, SSH, and buckets holding IaC state or backups answer only on a private network or behind single sign-on. A security group open to the internet on any port other than 80 and 443, a publicly accessible database, a public cluster endpoint with no address limit, or a bucket with no public access block is a finding: High for a data store, a state bucket, or a secret store. The app's firewall does not protect these, because scanners reach them by address.
+- **Edge rules live in code.** WAF rules, rate-limit rules, and bypasses are defined in the IaC or the platform config the repository holds. A rule set in the console is drift (Inputs), and the next apply can drop it.
+- **The routes people abuse have a rate limit** (sign-in, sign-up, one-time codes, password reset, an RPC or paid-API proxy, AI and export endpoints), at the edge or in the app (`coding`, Implementation). A flood on one of them holds database connections and spends provider quota like any traffic spike. Name each route without one.
+- **On a managed host that is its own edge** (Vercel, Netlify), there is no origin to lock. Check that the host's managed bot and WAF rules are on, the rate limits above exist, and the stack profile's Firewall row matches what is live.
 
 ## Data Protection and Recovery
 
@@ -92,6 +103,7 @@ For every tier, record how it scales, what metric drives scaling, its minimum an
 - Retries are bounded, use exponential backoff with jitter, and apply only to idempotent operations or carry an idempotency key.
 - A failing dependency is isolated: a circuit breaker or fallback stops one slow provider from holding every worker or connection.
 - The service has a stated degraded mode for when the cache, a read replica, or an external provider is down, and serves it rather than failing the whole request.
+- **A blockchain RPC is a provider with two extra traps.** A public endpoint rate-limits by source address, and serverless functions share their outgoing addresses with other tenants, so other people's traffic can get the app throttled. Use a keyed endpoint with a second provider as fallback, and a fixed outgoing address when a provider allowlists by address. Monitoring tells a throttle (429) apart from an outage and from the app's own indexer falling behind (`monitoring`, Alarm Design).
 
 ## Proposing Fixes
 
@@ -128,13 +140,13 @@ When a diff touches infrastructure code, `code-review` applies these rules:
 | Level | Meaning |
 | --- | --- |
 | Critical | A single failure or mistake can permanently lose data, or there is no restorable backup. |
-| High | One instance or one AZ failing takes the service down, or recovery exceeds the RTO. |
+| High | One instance or one AZ failing takes the service down, recovery exceeds the RTO, or the origin, a data store, or an admin tool answers from the internet around the edge. |
 | Medium | Service degrades when an AZ is lost, a ceiling sits below twice the expected peak, or a restore or failover is untested. |
 | Low | Hardening, cost or efficiency, or a missing alarm on a failure mode that is already redundant. |
 
 ## Trigger and Cadence
 
-- **When:** before a launch or an expected traffic increase, when adding a data store, queue, region, or provider, after an availability incident (see `../monitoring`, When Something Breaks), and as a full review once a quarter.
+- **When:** before a launch or an expected traffic increase, when adding a data store, queue, region, or provider, when putting a CDN or firewall in front of the app, after an availability incident (see `../monitoring`, When Something Breaks), and as a full review once a quarter.
 - **Runs on:** a PR that touches IaC, when its code review runs (`code-review` applies the IaC change rules above). A full review is on demand. Neither runs by itself: a person or agent starts it.
 - **Keep current:** a scheduled restore drill and a failover drill in non-production, each alerting when it fails, and a re-check of ceilings after every load test that moves them.
 
@@ -151,6 +163,8 @@ When a diff touches infrastructure code, `code-review` applies these rules:
 - A redundancy fix merged but never applied, or applied but never drilled.
 - Resilience alarms that have never received data.
 - Recommending multi-region without stating its cost and consistency trade-off.
+- A CDN or WAF in front of an origin that still answers on its own address.
+- Hand-written path or user-agent block lists in place of the provider's managed rules: a host that serves only its build output has no `.env` or `.git` to protect, and scanners fake their user agent.
 
 ## Output Format
 
@@ -163,6 +177,9 @@ When a diff touches infrastructure code, `code-review` applies these rules:
 
 ### Architecture
 | Tier | Component | Failure domain | Redundancy | Evidence |
+
+### Exposure
+| Surface (origin, data store, admin tool, bucket) | Reachable from (internet / edge only / private) | Rate limit or edge rule | Evidence |
 
 ### Findings
 | Severity | Finding | Blast radius | Evidence | Fix (IaC) | Cost | Verify |
