@@ -17,8 +17,8 @@ A feature that can fail silently does not ship. For every feature, endpoint, job
 
 1. Name the user-visible failure it can cause.
 2. Emit a signal that distinguishes success, handled failure, and unhandled failure.
-3. Define one alarm that fires while that failure is happening, with a threshold and an evaluation window.
-4. Give the alarm an owner and a first diagnostic step. The owner defaults to the alerts owner in the stack profile's Owners row.
+3. Define one alert that fires while that failure is happening: an error line the code logs, which the log forwarder sends, or an alarm with a threshold and an evaluation window when the code cannot see the failure (Alarm Cost).
+4. Give the alert an owner and a first diagnostic step. The owner defaults to the alerts owner in the stack profile's Owners row.
 5. Confirm the signal actually arrives in a non-production environment before merge.
 
 An alarm nobody owns, or that nobody can act on, is deleted rather than tuned. Do not accept instrumentation that proves code ran but not that it worked.
@@ -49,7 +49,7 @@ The signals above show whether something broke. The numbers a team watches day t
 - **Always ask.** At project setup and when planning a feature, propose metrics and ask the user which to track. Do not pick silently, and do not skip the question because the answer seems obvious.
 - **Derive the list from the work.** For each multi-step flow, job, queue, or external dependency the feature touches, offer how long it takes, how much happens, and how often it works. Use the table below for ideas; do not paste the whole table.
 - **Keep it short.** Offer three to eight, most important first, each with the question it answers (for example, "settlement time: how long until the money actually lands").
-- **Each metric the user picks gets a panel and an alarm** (Dashboard = Alarm). Ask whether there is a target (for example, "95% settle within 2 minutes") and how urgent a breach is (page, or chat). With no target, start from Starting Thresholds and re-set it after one normal cycle.
+- **Each metric the user picks gets a panel and an alert** (Dashboard = Alert): an error line the code logs where the code knows the failure, otherwise an alarm, with its monthly cost shown before it is created (Alarm Cost). Ask whether there is a target (for example, "95% settle within 2 minutes") and how urgent a breach is (page, or chat). With no target, start from Starting Thresholds and re-set it after one normal cycle.
 - **Record the answer,** including "none" and "not now", in the feature doc's monitoring plan, and project-wide choices in the stack profile, so the question is not asked again.
 
 | Area | Metric to offer | What it answers |
@@ -88,9 +88,9 @@ The signals above show whether something broke. The numbers a team watches day t
 ## Alarm Design
 
 - Alarm on symptoms users feel — error rate, latency, staleness, queue age, mismatch count — not on causes such as CPU, unless the cause has no user-visible symptom.
-- Every alarm declares: signal, comparison, threshold, evaluation window, consecutive periods required, severity, owner, and first diagnostic step.
+- Every alarm declares: signal, comparison, threshold, evaluation window, consecutive periods required, severity, owner, first diagnostic step, and monthly cost (Alarm Cost).
 - Severity decides the channel. Page for user-visible or irreversible failure, including money movement and data loss. Open a ticket for degradation. Leave informational signals on a dashboard. If a condition should never page, do not give it a paging route.
-- Derive thresholds from a hard limit, a stated budget, or a measurement, never a round number picked for the whole service. With no baseline, start from Starting Thresholds below, mark the alarm provisional, and re-set it after one normal cycle. An alarm is never left unset: a panel without one breaks Dashboard = Alarm.
+- Derive thresholds from a hard limit, a stated budget, or a measurement, never a round number picked for the whole service. With no baseline, start from Starting Thresholds below, mark the alarm provisional, and re-set it after one normal cycle. A panel is never left without an alert: that breaks Dashboard = Alert.
 - Require consecutive periods and a minimum sample count so low-traffic paths do not flap.
 - Give a gauge emitted every N minutes an evaluation window of at least 3N (a 5-minute gauge, a 15-minute window): scheduled runs start late, and a shorter window can hold no sample.
 - A count of items waiting on a person (a manual-resolution queue) alarms on any item, so create that alarm once the queue is empty. While a backlog is normal, alarm on its growth instead.
@@ -99,6 +99,24 @@ The signals above show whether something broke. The numbers a team watches day t
 - Pair every quota-limited or credit-limited provider with an alarm that fires before the hard failure, not at it.
 - **Tell a throttle from an outage.** For a provider that rate-limits, a chain RPC above all, alarm on 429s apart from 5xx and timeouts, and on the project's own indexer lag apart from both. Each has a different first step: 429s mean the project, or another tenant on the same outgoing address, is over the limit (move to a keyed endpoint or the fallback); 5xx or timeouts mean the provider is down (check its status page, switch providers); lag while calls succeed means the indexer is stuck (restart it, check its cursor).
 - Alarm on reconciliation mismatch wherever two systems must agree, such as a database row against on-chain or provider state.
+
+## Alarm Cost
+
+Creating an alarm costs nothing; running it does. Backends bill alarms in one of two ways, and both grow with the number of rules, not with traffic:
+
+- **By data read:** each check re-runs the rule's query over its window on a fixed schedule, often every minute, and is billed for the data it reads (for example Vercel's Observability Data Scanned). A check reads whole storage blocks of the dataset, not only the matching rows, so the window barely changes the cost and the dataset decides it: the platform's per-request and per-invocation records cost far more per check than the project's own low-volume metrics.
+- **Per rule or per metric:** a fixed monthly price for each alarm or each metric it watches (for example CloudWatch's price per alarm metric), on top of the custom metrics behind it.
+
+What happened when every panel got its own alarm: a small serverless app with 19 rules read about 160 GB a day, about $17 a month, while all of its functions together cost about $9 a month to run. Four rules on the platform's function-run data were two thirds of it (about 9 MB per check, against under 1 MB for a rule on the app's own metrics), and one of the four could never fire: its filter named an error code the platform never records.
+
+Before creating an alarm:
+
+1. **Prefer a log line when the code knows.** A failure the code can see (a caught error, a failed run, a job that came close to its time limit) is logged at error level and reaches chat through the log forwarder (alerting reference, Server Error Alerts), billed once per line by log volume. Check whether the platform logs it already: most platforms write a function killed at its time limit as an error line.
+2. **Otherwise alarm on the project's own metric,** which is small and cheap to read.
+3. **Alarm on the platform's request or invocation data only for what nothing else can see,** such as a job that stopped running.
+4. **Run the rule's query against production first.** Group by each dimension it filters on and check the filter matches real values. A filter that matches nothing never fires and looks healthy.
+5. **Estimate the monthly cost and show it to the user** with the plan, before creating anything: the data read per check (most backends report it with the query result, for example `bytesRead`) times the checks in a month times the price per GB, or the backend's price per rule. Record it in the monitoring plan and the PR.
+6. **Read the bill after the first full day.** The alarms' line (scanned data, alarm metrics) should match the estimate. When the alarms cost more than the compute they watch, move rules to log lines or to the project's own metrics.
 
 ## Starting Thresholds
 
@@ -109,14 +127,14 @@ Where a threshold comes from matters more than the number. One latency number fo
 | Money, auth, or data-integrity failure (handled or unhandled) | any (> 0) in 5 min | A single failed payout matters; no rate |
 | Error rate of a critical operation or route | > 5% of at least 20 calls over 10 min, 2 periods in a row; page at > 20% | Low enough to catch a partial outage, a minimum count so a quiet hour does not flap |
 | Latency p95 of a critical operation or route | above its budget for 10 min with at least 20 samples | The query budget or the load test's limit (for example p95 800 ms for reads); for a path that waits on a provider or a chain, twice its measured p95 after one week |
-| Scheduled job: failed run | any failed run or timeout | A job that fails once usually fails every run after |
-| Scheduled job: duration | above 80% of its own time limit (a 30 s function limit alarms at 24 s) | Warns before the platform kills it |
+| Scheduled job: failed run | any failed run or timeout, from the job's own error line and the platform's timeout line, through the log forwarder | A job that fails once usually fails every run after; the code already knows, so it needs no alarm (Alarm Cost) |
+| Scheduled job: duration | above 80% of its own time limit (a 30 s limit warns at 24 s), logged by the job itself: a wrapper times each run and logs an error past 80% | Warns before the platform kills it, without re-reading the platform's function data |
 | Scheduled job: staleness | no successful run in 2× its interval; missing data breaches | The only alarm that sees a job that stopped running |
 | Queue | oldest message older than 2× its normal processing time; any dead letter | Backlog, not depth, is what users feel |
 | External provider | error rate above 10% over 10 min with a minimum count; credits or quota below 20% left, or under a week at the current burn | Fires before the hard failure, not at it |
 | Chain RPC and indexer | 429s above 5% of calls over 10 min, apart from 5xx and timeouts above 10%; indexer lag above its freshness target for 10 min | A throttle, an outage, and a stuck indexer each need a different first step |
 | Edge (firewall) | blocked or challenged requests above 10 times their 7-day baseline for 15 min, to chat; any challenge on a receiver route | A flood shows at the edge before the app's errors move; the first step is the attack switch in the Firewall row |
-| Platform | any function timeout; the platform's built-in 5xx and usage anomaly alarms | Built in: enable them and choose the severity that notifies |
+| Platform | any function timeout, from the platform's own timeout log line through the log forwarder; the platform's built-in 5xx and usage anomaly alarms | Built in: enable them and choose the severity that notifies |
 | Page speed (Core Web Vitals) | p75 LCP > 2.5 s, INP > 200 ms, CLS > 0.1 over a day | Google's "good" limits |
 
 - Write each threshold with its source (the limit, budget, or standard) in the monitoring plan, so the next person knows why it is that number.
@@ -177,12 +195,12 @@ Read `references/dashboard-examples.md` for the layout, the color rules, and wor
 Every project has a dashboard, built at setup (`project-setup`) and kept current by every PR that adds or changes a metric.
 
 - **One place for every metric.** One dashboard per environment holds the platform's built-in metrics (requests, errors, function duration, scheduled jobs, queues, provider calls, page speed) and the project's own, grouped together: a Vercel Observability notebook, a CloudWatch dashboard, an Azure Monitor workbook, a Grafana board. Never leave the built-ins in one console and the project's metrics in another.
-- **Dashboard = Alarm.** Every panel has an alarm, and the panel names it: the platform's built-in alarm (anomaly detection, the default 5xx alarm) where one covers it, otherwise a custom alarm from Starting Thresholds. A panel that shows a cause (pool wait, CPU) sits beside the symptom alarm it helps diagnose and names that alarm. A metric not worth an alarm is not worth a panel, and a metric on no panel is not worth emitting.
+- **Dashboard = Alert.** Every panel names what alerts on it: the platform's built-in alarm (anomaly detection, the default 5xx alarm) where one covers it, the error line the code logs where the code knows the failure, otherwise a custom alarm from Starting Thresholds, chosen by Alarm Cost. A panel that shows a cause (pool wait, CPU) sits beside the symptom alert it helps diagnose and names it. A metric nobody is alerted on is not worth a panel, and a metric on no panel is not worth emitting. A panel costs nothing until someone opens it; an alarm costs on every check.
 - **Built as code** where the platform allows it, never edited by hand in the console. When the platform has no API for dashboards, keep a written panel spec in the repository (each panel's metric, aggregation, grouping, filter, and alarm), build the console copy from it through a browser the agent can drive, on approval, or give the user the spec as numbered steps, and confirm it matches.
 - Sections with a header each, ordered so the first row answers "is it broken right now": an at-a-glance row of single numbers, then the request path, compute, background work, database, cache, external providers, and last every alarm with its state.
 - Color carries meaning: cool for normal readings, warm for errors and anything that should stay at zero, and alarm thresholds drawn as red lines on the chart they guard.
 - Drop a panel whose inputs are not provisioned.
-- Add a panel only with a question it answers, a metric behind it, and its alarm.
+- Add a panel only with a question it answers, a metric behind it, and its alert.
 - Link the dashboard from the feature doc so the next person finds it from the code.
 - The dashboard does not replace the alarm. Nobody watches a screen at 03:00; the alarm is what reaches a person.
 
@@ -194,7 +212,7 @@ Every PR that changes behavior decides what it needs measured, and says so in it
 - **An addition to an existing metric,** preferred where it fits: a new `operation` value on the shared outcome metric, a new attribute value, a new route in the latency list.
 - **None,** with the reason (no new failure path, or an existing metric already covers it, named).
 
-A new or changed metric ships with its dashboard panel and its alarm in the same PR. Code review checks the decision (`code-review`).
+A new or changed metric ships with its dashboard panel and its alert in the same PR, and a new alarm states its monthly cost (Alarm Cost). Code review checks the decision (`code-review`).
 
 ## Change And Deploy Discipline
 
@@ -206,11 +224,11 @@ A new or changed metric ships with its dashboard panel and its alarm in the same
 ## Before Merge
 
 - The metric appears in a non-production environment, with the expected attributes (the environment among them) and no high-cardinality values.
-- The metric has its panel on the dashboard and its alarm, routed to a channel.
+- The metric has its panel on the dashboard and its alert (an alarm or a logged error line), routed to a channel.
 - Each alarm has been evaluated against real or replayed data, so the threshold is known not to fire constantly.
 - At least one failure path has been exercised and produced the failure signal, not just the success signal.
 - The feature doc records the signals, the alarms, the dashboard link, and the owner.
-- The plan states the cost of its signals: the number of custom metric series times their price, plus alarms, log ingestion, and the dashboard. Series count is what grows.
+- The plan states the cost of its signals: the number of custom metric series times their price, each alarm's monthly cost (Alarm Cost), log ingestion, and the dashboard. Series count and alarm count are what grow.
 
 ## When Something Breaks
 
@@ -247,7 +265,10 @@ Cost and quota alerts are handled the same way: find what spiked, cap or pause t
 
 - An alarm per error type, which trains everyone to ignore the channel.
 - Alarming on a cause when a symptom exists, so the page says "CPU high" instead of "checkout failing".
-- A dashboard built instead of an alarm, or a panel with no alarm.
+- A dashboard built instead of an alert, or a panel nobody is alerted on.
+- An alarm on the platform's per-request or per-invocation data for a failure the code already logs, paying to re-read the largest dataset on every check.
+- An alarm per panel by default, created without its monthly cost shown to the user.
+- An alarm created without running its query on real data first, whose filter matches nothing, so it never fires and looks healthy.
 - Platform metrics in one console and the project's own in another, so nobody sees both at once.
 - One latency threshold for every endpoint, or thresholds copied from another service without its traffic shape.
 - A custom metric that cannot be filtered to production, so test traffic fires the alarm.
@@ -264,11 +285,11 @@ Cost and quota alerts are handled the same way: find what spiked, cap or pause t
 ### Monitoring plan
 | Signal | Type | Attributes | Emitted from |
 
-### Alarms
-| Alarm | Signal | Threshold | Window | Severity | Owner | First diagnostic step |
+### Alerts
+| Alert | Path (log line or alarm) | Signal | Threshold | Window | Severity | Monthly cost | Owner | First diagnostic step |
 
 ### Dashboard
-| Section | Panel | Metric (built-in or own) | Alarm |
+| Section | Panel | Metric (built-in or own) | Alert |
 [and where the dashboard lives]
 
 ### Provisional

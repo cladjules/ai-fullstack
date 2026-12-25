@@ -152,7 +152,7 @@ Default body:
 
 Leave Proof out only when nothing changes behavior (docs, comments, formatting), and say so in the Summary.
 
-**Monitoring** records the metric decision every behavior change makes (`monitoring`, Every Pull Request): `new metric <name>, panel and alarm added`, `adds <operation or attribute> to <existing metric>`, or `none: <reason>` (no new failure path, or the metric that already covers it, named). A new or changed metric names its dashboard panel and its alarm. With a PR template that has no Monitoring section, add one, as for Proof. Leave it out only when Proof is left out.
+**Monitoring** records the metric decision every behavior change makes (`monitoring`, Every Pull Request): `new metric <name>, panel and alert added (alarm, about $<n> a month; or log line)`, `adds <operation or attribute> to <existing metric>`, or `none: <reason>` (no new failure path, or the metric that already covers it, named). A new or changed metric names its dashboard panel and its alert, and a new alarm its monthly cost (`monitoring`, Alarm Cost). With a PR template that has no Monitoring section, add one, as for Proof. Leave it out only when Proof is left out.
 
 **A bug fix names where the bug came from.** On a `fix:` PR, end the Summary with `Introduced by: #N`, the merged PR that introduced the bug. Find it from the deploy or the daily run the failure first appeared after, or with `git blame` on the lines where the bug lives (not only the lines the fix changes), then `gh pr list --state merged --search <sha>`. When it cannot be found or predates pull requests, write `Introduced by: unknown (<reason>)`. `review-eval` charges the bug to the agent and model that wrote that PR, and `code-review` to the review that passed it.
 
