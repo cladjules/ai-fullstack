@@ -190,7 +190,7 @@ For every feature, endpoint, job, queue consumer, external integration, or money
 - Declare any new secret or environment variable in `.env.example` and follow [skills/secrets.md](skills/secrets.md), which also applies to any change that touches an API key, token, password, private key, connection string, or environment variable. Never place a real value in source.
 - Make schema changes backward compatible with the code that is currently deployed (see `skills/operations/deploy-rollback/SKILL.md`): add first, drop or rename in a later change.
 - Record the signals, alarms, dashboard link, and owner in the feature doc.
-- Decide what the change needs measured: a new metric, an addition to an existing one, or none with the reason (`monitoring`, Every Pull Request), and write it in the PR's Monitoring section. A new or changed metric ships with its dashboard panel and its alarm.
+- Decide what the change needs measured: a new metric, an addition to an existing one, or none with the reason (`monitoring`, Every Pull Request), and write it in the PR's Monitoring section. A new or changed metric ships with its dashboard panel and its alert: a logged error line where the code knows the failure, otherwise an alarm with its monthly cost (`monitoring`, Alarm Cost).
 - A new route that a platform or provider calls (a webhook, a log drain, an alert receiver) verifies its sender and gets its firewall bypass in the same change (`monitoring`'s alerting reference, Receivers Behind A Firewall).
 
 Automation that must keep running after the change merges (a CI gate, a scheduled scan, a cron, a dependency-update config) is part of the same change when the feature depends on it. State its trigger and cadence in the feature doc.
@@ -217,7 +217,7 @@ Before marking a task complete, verify:
 - [ ] Relevant debug logs were added or updated without exposing sensitive data
 - [ ] Failure-prone paths have a monitoring plan, emitted signals, and alarms defined as code in the repository's existing tooling, with an owner and first step
 - [ ] The user was offered metrics for the feature, and the ones they chose (or "none") are recorded in the monitoring plan
-- [ ] The PR states its metric decision, and every new or changed metric has its dashboard panel and alarm
+- [ ] The PR states its metric decision, and every new or changed metric has its dashboard panel and alert, with a new alarm's monthly cost
 - [ ] New secrets and env vars are declared in `.env.example` with no real values, and server-only secrets stay out of client code
 - [ ] Schema changes are backward compatible with the currently deployed code (add first, drop later)
 - [ ] The feature's `docs/features/<feature>.md` was created or updated in the same turn

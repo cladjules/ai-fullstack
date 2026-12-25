@@ -138,7 +138,7 @@ Most AI-built apps ship without a single alarm. The [monitoring](skills/operatio
 - ⏳ **Time a flow from its own record** (created → settled), and pair it with "age of the oldest unfinished item": a payment that never settles never reports a settle time.
 - 🔕 **No flapping:** a minimum sample count on quiet paths, and a gauge window at least three times its interval.
 - 📟 **Severity decides the channel:** money and data loss page someone; a new alarm only posts to chat until it has stayed quiet through one normal cycle.
-- 🧾 **Alarms are code, and every dashboard panel has one.** A panel with no alarm is a gap.
+- 🧾 **Alarms are code, every dashboard panel has an alert, and every alarm has a price.** A log line the code already writes is the cheapest alert; an alarm's monthly cost is shown before it is created.
 - 📉 **A daily report** compares p95 and error rate to last week and lists new slow queries. It only speaks up on a regression.
 - 🔥 **Hourly error triage** catches what no alarm did, and adds the missing alarm.
 

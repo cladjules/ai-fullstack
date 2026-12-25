@@ -194,7 +194,7 @@ State each axis explicitly when any one of them is below "good," and do not let 
 
   Do not re-run what CI already proved; spend the review on the rows marked agent's word or check by hand.
 - Observability at important boundaries without logging secrets or sensitive payloads.
-- **The metric decision** (`monitoring`, Every Pull Request; `pull-requests`, Monitoring): a PR that adds or changes a path that can fail (endpoint, Server Action, job, queue consumer, provider call) with no Monitoring line is a P2, and a P1 on a money or auth path. A new or changed metric with no dashboard panel or no alarm in the same change is a P2, and so is a custom metric that cannot be filtered to production. A new route that a platform or provider calls with no firewall bypass is a P2.
+- **The metric decision** (`monitoring`, Every Pull Request; `pull-requests`, Monitoring): a PR that adds or changes a path that can fail (endpoint, Server Action, job, queue consumer, provider call) with no Monitoring line is a P2, and a P1 on a money or auth path. A new or changed metric with no dashboard panel or no alert in the same change is a P2, and so is a custom metric that cannot be filtered to production. A new alarm with no monthly cost stated, or one on the platform's request or invocation data for a failure the code already logs, is a P3 (`monitoring`, Alarm Cost). A new route that a platform or provider calls with no firewall bypass is a P2.
 
 ## Synthesis and Convergence
 

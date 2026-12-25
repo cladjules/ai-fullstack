@@ -17,13 +17,14 @@ A monitoring plan (or its equivalent): for each alarm, the signal, comparison, t
 Use the accounts `project-setup` connected (for example `vercel login` or `aws sso login`) to create the alarms, routes, webhooks, and drains directly, after the user approves the exact change. Do the same for the environment variables an alert path needs. Fall back to prepared files or console steps only when no account is connected or the platform has no API.
 
 - Create each alarm in the telemetry backend against the exact signal `telemetry.md` emits, using the plan's threshold, window, and consecutive-period count. Keep the alarm definition in code/IaC where the backend supports it, so it is reviewed and versioned.
+- Before creating an alarm, run its query against production over the last week, grouped by each dimension it filters on, and check the filter matches real values. Read how much data the query reports reading (for example `bytesRead`) and estimate the rule's monthly cost (`..`, Alarm Cost). Show the user that cost with the exact change. Create a rule on the platform's request or invocation data only when no log line and no metric of the project's own can see the failure.
 - Give every alarm a recovery condition so it resolves itself, and a minimum sample count so low-traffic paths do not flap.
 - Add the alarms the monitoring plan requires that are easy to forget: a staleness alarm ("no successful run in N") for every job and derived value, and a pre-exhaustion alarm for every quota- or credit-limited provider.
 - Create an alarm on a custom metric's tag only after the first production run has emitted it: some backends (Vercel) refuse a filter on a tag they have not seen yet.
 - On Vercel, alert rules are created from a JSON body file: `vercel alerts rules add --body <file>` (with `ls` and `update`), or `vercel monitors` in newer CLI versions, which can also link a rule to its webhook (`vercel monitors notifications link`); otherwise link it in the dashboard. Read the installed CLI's `--help` before writing the commands into the project's docs.
 - A route latency alarm needs no code where the platform records duration per route (Vercel's function duration metric): alarm on its p95 against the route's budget, leaving out scheduled jobs and webhooks, which have their own alarms.
 - Turn on the platform's built-in alarms (anomaly detection on traffic, errors, and duration; the default 5xx alarm) and read which severity they notify at. A built-in rule that notifies only from "high" drops every medium alert, so its channel stays quiet while alerts fire in the console. Choose the severity on purpose and record it.
-- Every dashboard panel needs an alarm (`..`, Dashboard = Alarm). Before reporting the alerts done, list the panels and name each one's alarm; a panel with none is a gap.
+- Every dashboard panel needs an alert (`..`, Dashboard = Alert): an alarm, or an error line the code logs that the forwarder sends. Before reporting the alerts done, list the panels and name each one's; a panel with none is a gap.
 
 ## Routing and Delivery
 
@@ -61,6 +62,7 @@ Cover server-side failures, not only 5xx rate and frontend errors (see `..`, Ser
 - **Database state:** a scheduled check that alerts on stuck, failed, or manual-resolution records is more reliable than matching log text.
 - **Forwarder rules:** verify the sender's signature and fail closed; send only a sanitized tag and a short truncated message, never the full log payload, personal data, or secrets; deduplicate and rate-limit repeats; disable chat mentions; and exclude the forwarder's own logs so it cannot alert on itself in a loop.
 - Never let the forwarder's failure break the request path or retry without bound.
+- **The cheapest alert path.** The forwarder is billed by log volume, once per line, while an alarm is billed on every check. Where the code knows the failure, log it at error level and let the forwarder carry it instead of adding an alarm (`..`, Alarm Cost). Pin with a test that the platform's own error lines (a function killed at its time limit) pass the forwarder's filter, since nothing else reports them once their alarm is gone.
 
 ## Receivers Behind A Firewall
 
@@ -102,6 +104,7 @@ Configuration is not delivery. Before relying on an alarm:
 - A scheduled-job notification that says only that the job failed, with no findings, no first step, and no numbers.
 - Alerting only on failure, so a workflow that silently stopped running looks the same as one that is healthy.
 - Silencing or widening an alarm to make a deploy pass instead of fixing the cause.
+- An alarm whose monthly cost nobody estimated, or one on the platform's largest dataset for a failure the code already logs.
 - An open-ended mute left on after the maintenance window.
 
 ## Output
