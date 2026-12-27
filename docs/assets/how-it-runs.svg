@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 730" width="1200" height="730" role="img" aria-label="How it runs: all 17 skills from setup to production and back, and who runs each step: you, the agent, GitHub Actions, or the Hermes autopilot">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 730" width="1200" height="730" role="img" aria-label="How it runs: all 18 skills from setup to production and back, and who runs each step: you, the agent, GitHub Actions, or the Hermes autopilot">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0B1020"/>
@@ -11,7 +11,7 @@
   <rect width="1200" height="730" rx="24" fill="url(#bg)"/>
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
     <text x="40" y="54" font-size="28" font-weight="800" fill="#FFFFFF">How it runs</text>
-    <text x="40" y="82" font-size="15" fill="#9AA4BF">All 17 skills, and who runs each step. Without Hermes, you run its steps yourself.</text>
+    <text x="40" y="82" font-size="15" fill="#9AA4BF">All 18 skills, and who runs each step. Without Hermes, you run its steps yourself.</text>
 
     <!-- connectors -->
     <g fill="none" stroke="#7C89B0" stroke-width="1.6">
@@ -126,14 +126,16 @@
     <rect x="40" y="606" width="1120" height="52" rx="14" fill="#F5B544" fill-opacity="0.10" stroke="#F5B544" stroke-opacity="0.55" stroke-width="1.5"/>
     <text x="60" y="638" font-size="16" font-weight="800" fill="#FFFFFF">Any time, by you</text>
     <g fill="#1E2747" stroke="#334066" stroke-width="1">
-      <rect x="212" y="622" width="102" height="20" rx="6"/>
-      <rect x="320" y="622" width="117" height="20" rx="6"/>
+      <rect x="212" y="622" width="110" height="20" rx="6"/>
+      <rect x="328" y="622" width="102" height="20" rx="6"/>
+      <rect x="436" y="622" width="117" height="20" rx="6"/>
     </g>
     <g font-family="SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" fill="#C9D1E8">
-      <text x="220" y="636">infra-review</text>
-      <text x="328" y="636">solidity-audit</text>
+      <text x="220" y="636">project-audit</text>
+      <text x="336" y="636">infra-review</text>
+      <text x="444" y="636">solidity-audit</text>
     </g>
-    <text x="452" y="637" font-size="14" fill="#D5DBEC">and every skill above: <tspan font-family="SFMono-Regular, Menlo, Consolas, monospace" fill="#FDE7B8">/ai-fullstack:&lt;skill&gt;</tspan></text>
+    <text x="568" y="637" font-size="14" fill="#D5DBEC">and every skill above: <tspan font-family="SFMono-Regular, Menlo, Consolas, monospace" fill="#FDE7B8">/ai-fullstack:&lt;skill&gt;</tspan></text>
 
     <!-- legend -->
     <g font-size="13">

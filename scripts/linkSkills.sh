@@ -23,6 +23,7 @@ SKILL_ENTRIES=(
   "project-setup|skills/project-setup"
   "coding|skills/coding"
   "code-review|skills/reviews/code-review"
+  "project-audit|skills/reviews/project-audit"
   "review-eval|skills/reviews/review-eval"
   "pull-requests|skills/reviews/pull-requests"
   "monitoring|skills/operations/monitoring"

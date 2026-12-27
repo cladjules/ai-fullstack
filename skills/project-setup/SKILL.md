@@ -107,7 +107,7 @@ Last checked: YYYY-MM-DD
 6. **Present a plan.** One table: each area, a recommended tool for this stack, why, what will be scaffolded, and what the user must do by hand. Use the catalog for options. Ask only about what cannot be inferred or where two options are close. Offer "none for now" for any area.
 7. **Wait for approval or edits.** Nothing is scaffolded before the user approves the plan.
 8. **Write the profile**, including the chosen key metrics and the answers to the optional questions (`later` for each one skipped), then **scaffold** the approved items in the repository's existing tooling, then **verify** each one (run it once and report the result).
-9. **Hand off:** the manual steps, the settings you offer to automate, which skills now apply, and the questions left `later`, which the next run asks again.
+9. **Hand off:** the manual steps, the settings you offer to automate, which skills now apply, and the questions left `later`, which the next run asks again. For a repository that already had code, offer `project-audit`: this skill checks the setup, and the audit reads the code itself.
 10. **Offer the autopilot** when the Autopilot row is `yes` and Hermes Agent is installed (`command -v hermes`): run `autopilot-setup` for this project. It installs a Hermes profile on this machine only and writes nothing else into the repository.
 
 ### From description to needs

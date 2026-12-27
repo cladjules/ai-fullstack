@@ -84,7 +84,7 @@ A finding must include:
 - The concrete runtime scenario or input that triggers the problem.
 - The impact and a practical correction.
 
-Do not report subjective style preferences, speculative concerns without a plausible trigger, or pre-existing problems unrelated to the change. Combine findings that share one root cause.
+Do not report subjective style preferences, speculative concerns without a plausible trigger, or pre-existing problems unrelated to the change (`project-audit` covers the whole codebase). Combine findings that share one root cause.
 
 ## Performance Review
 

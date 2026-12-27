@@ -138,6 +138,7 @@ The pass also confirms the other skills' recurring work has not slipped. It repo
 | Secrets | Rotation due | `coding`'s secrets reference |
 | PR screenshots | Folders on the `pr-screenshots` branch for PRs closed more than 90 days ago: remove them in one commit on that branch, which is never merged | `project-setup`'s PR screenshots job |
 | Restores | A restore drill within the last quarter | `infra-review` |
+| Project audit | A full audit within the last quarter, and accepted audit findings expiring in the next 30 days | `project-audit` |
 | Cost | Spend against budget, paid-API credits left | `project-setup` (cost tracking) |
 | Docs | Feature docs for removed features | `coding` |
 | Search indexing | Search Console and Bing Webmaster Tools: pages excluded from the index, crawl errors, sitemap read errors, a sudden drop in indexed pages | `coding` |

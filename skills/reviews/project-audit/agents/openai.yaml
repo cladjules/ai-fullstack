@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Audit"
+  short_description: "Audit an existing project: bad practices, security, dependencies, secrets, and missing setup"
+  default_prompt: "Use $project-audit to audit this project and report what it does wrong and what it is missing."
