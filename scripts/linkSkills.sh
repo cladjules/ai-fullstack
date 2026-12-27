@@ -18,26 +18,29 @@ REPOSITORY_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 profile_dir="${AI_FULLSTACK_SKILLS_HOME:-$HOME}"
 
-# "<link name>|<path relative to the repository root>".
-SKILL_ENTRIES=(
-  "project-setup|skills/project-setup"
-  "coding|skills/coding"
-  "code-review|skills/reviews/code-review"
-  "review-eval|skills/reviews/review-eval"
-  "pull-requests|skills/reviews/pull-requests"
-  "monitoring|skills/operations/monitoring"
-  "deploy-rollback|skills/operations/deploy-rollback"
-  "infra-review|skills/operations/infra-review"
-  "maintenance|skills/operations/maintenance"
-  "autopilot-setup|skills/operations/autopilot-setup"
-  "dependency-triage|skills/operations/dependency-triage"
-  "error-triage|skills/operations/error-triage"
-  "release|skills/operations/release"
-  "e2e-testing|skills/testing/e2e-testing"
-  "load-testing|skills/testing/load-testing"
-  "regression-testing|skills/testing/regression-testing"
-  "solidity-audit|skills/solidity-audit"
-)
+# Every folder under skills/ that holds a SKILL.md is a skill, linked under the folder's name (checkSkills.mjs keeps
+# each name equal to its folder and unique). A skill inside a Hermes profile distribution (a folder holding
+# distribution.yaml) belongs to that profile and is installed with it, not linked.
+inside_distribution() {
+  local dir="$1"
+  while [[ "$dir" == "$REPOSITORY_ROOT/"* ]]; do
+    [[ -f "$dir/distribution.yaml" ]] && return 0
+    dir="$(dirname "$dir")"
+  done
+  return 1
+}
+
+skill_dirs=()
+find_skills() {
+  local skill_file
+  while IFS= read -r skill_file; do
+    inside_distribution "$(dirname "$skill_file")" || skill_dirs+=("$(dirname "$skill_file")")
+  done < <(find "$REPOSITORY_ROOT/skills" -name SKILL.md -not -path '*/node_modules/*' | LC_ALL=C sort)
+  if [[ ${#skill_dirs[@]} -eq 0 ]]; then
+    echo "No skills found under $REPOSITORY_ROOT/skills" >&2
+    exit 1
+  fi
+}
 
 agent_dir() {
   case "$1" in
@@ -96,16 +99,17 @@ unlink_skills() {
 }
 
 link_skills() {
-  local entry skill_name skill_dir destination link
-  # Validate the complete batch before replacing any links. A real directory or file may belong to a manually
-  # installed skill and must never be overwritten.
-  for entry in "${SKILL_ENTRIES[@]}"; do
-    skill_name="${entry%%|*}"
-    skill_dir="$REPOSITORY_ROOT/${entry#*|}"
-    if [[ ! -f "$skill_dir/SKILL.md" ]]; then
-      echo "Missing skill entrypoint: $skill_dir/SKILL.md" >&2
-      exit 1
-    fi
+  local skill_name skill_dir destination link duplicates
+  find_skills
+  # Validate the complete batch before replacing any links. Two skills with one folder name would replace each
+  # other's link, and a real directory or file may belong to a manually installed skill and must never be overwritten.
+  duplicates="$(for skill_dir in "${skill_dirs[@]}"; do basename "$skill_dir"; done | sort | uniq -d | tr '\n' ' ')"
+  if [[ -n "$duplicates" ]]; then
+    echo "Skills share a folder name, so their links would collide: ${duplicates% }" >&2
+    exit 1
+  fi
+  for skill_dir in "${skill_dirs[@]}"; do
+    skill_name="$(basename "$skill_dir")"
     for destination in "${destinations[@]}"; do
       if [[ -e "$destination/$skill_name" && ! -L "$destination/$skill_name" ]]; then
         echo "Refusing to overwrite an existing skill: $destination/$skill_name" >&2
@@ -126,9 +130,8 @@ link_skills() {
   done
 
   echo "Linking ai-fullstack skills into: ${selected[*]}"
-  for entry in "${SKILL_ENTRIES[@]}"; do
-    skill_name="${entry%%|*}"
-    skill_dir="$REPOSITORY_ROOT/${entry#*|}"
+  for skill_dir in "${skill_dirs[@]}"; do
+    skill_name="$(basename "$skill_dir")"
     for destination in "${destinations[@]}"; do
       ln -sfn "$skill_dir" "$destination/$skill_name"
     done

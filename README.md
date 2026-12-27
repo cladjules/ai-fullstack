@@ -11,7 +11,7 @@
 [![Codex plugin](https://img.shields.io/badge/Codex-plugin-10A37F)](#-quick-start)
 [![Multi-model reviews](https://img.shields.io/badge/reviews-multi--model-F472B6)](#-the-work-that-gets-skipped-after-the-code)
 [![Evals on real data](https://img.shields.io/badge/evals-real%20data-A78BFA)](#-evals)
-[![17 skills](https://img.shields.io/badge/skills-17-22C55E)](#%EF%B8%8F-commands)
+[![18 skills](https://img.shields.io/badge/skills-18-22C55E)](#%EF%B8%8F-commands)
 
 **Setup · Code · Review · Test · Load test · Monitor · Alert · Fix production**<br>
 On autopilot with Hermes or GitHub Actions · checked by several models · evals that learn from every shipped bug
@@ -22,7 +22,7 @@ On autopilot with Hermes or GitHub Actions · checked by several models · evals
 
 Your agent writes the feature in minutes. Then nobody adds the alarm, nobody load-tests it, nobody checks the query plan, and nobody reads the production logs until a user complains.
 
-**ai-fullstack** gives Claude Code and Codex the rest of the job: 17 skills that work like a senior fullstack team, from project setup to production. Run them by hand, or put the whole loop **[on autopilot with Hermes or GitHub Actions](#-on-autopilot-with-hermes-or-github-actions)**. You approve, merge, and deploy; a [guard](#%EF%B8%8F-guardrails) checks every command the agent runs.
+**ai-fullstack** gives Claude Code and Codex the rest of the job: 18 skills that work like a senior fullstack team, from project setup to production. Run them by hand, or put the whole loop **[on autopilot with Hermes or GitHub Actions](#-on-autopilot-with-hermes-or-github-actions)**. You approve, merge, and deploy; a [guard](#%EF%B8%8F-guardrails) checks every command the agent runs.
 
 <table>
 <tr>
@@ -97,6 +97,7 @@ It shows every command before running it, and the jobs stay paused until you sta
 | 🗄️ | **Database upkeep** | Slow queries, missing, duplicate, and unused indexes, checked monthly | [maintenance](skills/operations/maintenance/SKILL.md) |
 | 📦 | **Dependency updates** | Alerts judged by whether your code can reach them, then fix or acceptance PRs | [dependency-triage](skills/operations/dependency-triage/SKILL.md) |
 | 🔐 | **Security** | Secret and code scanning on every PR, a firewall baseline with rate limits, a threat model for risky changes, smart-contract audits | [project-setup](skills/project-setup/SKILL.md) · [solidity-audit](skills/solidity-audit/SKILL.md) |
+| 🔎 | **Auditing the code you already have** | One ranked report of what an existing project does wrong (access checks, injection, money handling, queries, tests) and what it is missing (dependency and secret scans, CI gates, alarms, backups), with evidence for each finding | [project-audit](skills/reviews/project-audit/SKILL.md) |
 | 🧪 | **A test for every bug** | A regression test that fails before the fix, at the lowest layer that shows the bug | [regression-testing](skills/testing/regression-testing/SKILL.md) |
 | ♿ | **Accessibility** | Accessibility checks inside every browser test, WCAG 2.2 AA | [e2e-testing](skills/testing/e2e-testing/SKILL.md) |
 | 💸 | **Cost and privacy** | Cost and quota alerts, an inventory of personal data, no secrets or PII in logs | [project-setup](skills/project-setup/SKILL.md) |
@@ -205,11 +206,13 @@ npm run guardrails:link
 
 It asks a few questions, proposes a tool for each area, and once you approve, writes `docs/stack.md` (the profile every skill reads first) and sets up GitHub and CI: tests and scans on every PR, a daily run against staging, branch protection, secret scanning, and cost alerts.
 
+Already have a project? Run `/ai-fullstack:project-audit` first: it reports what the code does wrong and what the project is missing, and fixes only what you pick.
+
 **3. Build.** Run any skill from the [commands](#%EF%B8%8F-commands) below, or just say what you want. To hand the routine work to the autopilot: `/ai-fullstack:autopilot-setup`.
 
 ## 🔁 How it runs
 
-<img src="docs/assets/how-it-runs.svg" alt="How it runs, all 17 skills: you set up the project (project-setup, autopilot-setup); Hermes plans each card every 15 minutes (coding); the agent builds it (coding, e2e-testing, load-testing, monitoring, deploy-rollback, regression-testing); CI checks the pull request and Hermes has other models review it (pull-requests, code-review); you release and deploy (release, deploy-rollback); CI tests staging every day (e2e-testing, load-testing, monitoring); Hermes watches production hourly and daily (error-triage, dependency-triage, regression-testing) and learns weekly and monthly (review-eval, maintenance); fixes and better rules feed the next build; infra-review and solidity-audit run any time, by you" width="100%">
+<img src="docs/assets/how-it-runs.svg" alt="How it runs, all 18 skills: you set up the project (project-setup, autopilot-setup); Hermes plans each card every 15 minutes (coding); the agent builds it (coding, e2e-testing, load-testing, monitoring, deploy-rollback, regression-testing); CI checks the pull request and Hermes has other models review it (pull-requests, code-review); you release and deploy (release, deploy-rollback); CI tests staging every day (e2e-testing, load-testing, monitoring); Hermes watches production hourly and daily (error-triage, dependency-triage, regression-testing) and learns weekly and monthly (review-eval, maintenance); fixes and better rules feed the next build; project-audit, infra-review, and solidity-audit run any time, by you" width="100%">
 
 ## ⏱️ What runs when
 
@@ -228,6 +231,7 @@ No benchmark of planted bugs: no real project has an answer key. The eval scores
 | To | Run |
 | --- | --- |
 | Set up or re-check the project | `/ai-fullstack:project-setup` |
+| Audit an existing project | `/ai-fullstack:project-audit` |
 | Build a feature | `/ai-fullstack:coding add a refund endpoint` |
 | Open a pull request for your changes | `/ai-fullstack:pull-requests` |
 | Review a pull request | `/ai-fullstack:code-review 42` |

@@ -33,6 +33,7 @@ Every skill reads the project's stack profile (`docs/stack.md`) first. `project-
 | | Manual suite | Every E2E spec and load scenario at full depth (load at average, stress, spike, or soak) |
 | | `coding`'s accessibility reference, `solidity-audit` | Manual accessibility audit, smart-contract audit |
 | | `infra-review` | Availability, recovery and scaling review before a launch, after an availability incident, or quarterly |
+| | `project-audit` | One ranked report of an existing project: bad practices in the code, dependency and secret scans, and the setup it is missing; fixes in PRs only for the findings picked |
 
 ## Flow
 
@@ -72,6 +73,7 @@ Every skill reads the project's stack profile (`docs/stack.md`) first. `project-
 | `dependency-triage` | Dependabot (Renovate off GitHub). PR gate: `dependency-review-action`, or OSV-Scanner on private repositories. Fallback scan: OSV-Scanner. Trivy for containers |
 | `code-review`, `coding` (secrets) | Semgrep, Gitleaks, TruffleHog, GitHub secret scanning (set up by `project-setup`) |
 | `maintenance` | Postgres statistics (`pg_stat_statements`, `pg_stat_user_indexes`), `hypopg` for hypothetical indexes, the provider's SQL console or `psql` |
+| `project-audit` | Gitleaks or TruffleHog over the git history, OSV-Scanner or Dependabot alerts, Semgrep or GitHub code scanning, knip, the project's own type check and linter |
 
 ## Testing stack
 

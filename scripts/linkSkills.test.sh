@@ -22,7 +22,13 @@ links_into_repo() { # how many links in folder $1 point into the repository
   for l in "$1"/*; do [ -L "$l" ] && case "$(readlink "$l")" in "$repo"/*) n=$((n + 1)) ;; esac; done
   echo $n
 }
-skills=$(grep -c -E '^  "[a-z0-9-]+\|skills/' "$here/linkSkills.sh")
+# Shared skills: every SKILL.md under skills/ except those inside a Hermes profile distribution (distribution.yaml).
+skills=0
+for f in $(find "$repo/skills" -name SKILL.md); do
+  d="$(dirname "$f")"
+  while [ "$d" != "$repo" ] && [ ! -f "$d/distribution.yaml" ]; do d="$(dirname "$d")"; done
+  [ "$d" = "$repo" ] && skills=$((skills + 1))
+done
 
 # Default: every skill into every agent, and the guardrails.
 h="$fixture/home1"; mkdir -p "$h"
@@ -30,6 +36,8 @@ run "$h"
 for agent in .claude .codex .copilot .agents; do
   check "link: $skills skills in $agent" [ "$(links_into_repo "$h/$agent/skills")" -eq "$skills" ]
 done
+check 'link: named after its folder' [ "$(readlink "$h/.claude/skills/code-review")" = "$repo/skills/reviews/code-review" ]
+check 'link: a skill inside the Hermes profile is not linked' [ ! -e "$h/.claude/skills/autopilot-loop" ]
 check 'link: Claude hook script' [ -L "$h/.claude/hooks/guardrails-claude.sh" ]
 check 'link: Codex rules' [ -L "$h/.codex/rules/guardrails.rules" ]
 check 'link: no Hermes hook without Hermes' [ ! -e "$h/.hermes/hooks/guardrails-hermes.sh" ]
@@ -71,6 +79,22 @@ check 'a real folder named like a skill is refused' fails run "$h"
 check 'nothing linked after a refusal' [ "$(links_into_repo "$h/.claude/skills")" -eq 0 ]
 check 'an unknown agent is refused' fails run "$fixture/home5" --only cursor
 check 'an unknown option is refused' fails run "$fixture/home5" --link-everything
+
+# Discovery, in a copy of the script inside a throwaway repository: a new skill folder is linked with no list to
+# update, a skill inside a profile distribution is not, and two skills with one folder name are refused.
+r="$fixture/repo"
+mkdir -p "$r/scripts" "$r/skills/a/new-skill" "$r/skills/b/profile/skills/inner"
+cp "$here/linkSkills.sh" "$r/scripts/"
+touch "$r/skills/a/new-skill/SKILL.md" "$r/skills/b/profile/distribution.yaml" "$r/skills/b/profile/skills/inner/SKILL.md"
+run_copy() { local home="$1"; shift; AI_FULLSTACK_SKILLS_HOME="$home" bash "$r/scripts/linkSkills.sh" --only claude "$@" > "$home.log" 2>&1; }
+h="$fixture/home6"; mkdir -p "$h"
+run_copy "$h"
+check 'discovery: a new skill folder is linked' [ "$(readlink "$h/.claude/skills/new-skill")" = "$r/skills/a/new-skill" ]
+check 'discovery: a skill inside a profile distribution is not' [ ! -e "$h/.claude/skills/inner" ]
+mkdir -p "$r/skills/c/new-skill" && touch "$r/skills/c/new-skill/SKILL.md"
+h="$fixture/home7"; mkdir -p "$h"
+check 'discovery: two skills with one folder name are refused' fails run_copy "$h"
+check 'discovery: nothing linked after the refusal' [ ! -e "$h/.claude/skills" ]
 
 printf '%d/%d linkSkills cases passed\n' "$((total - failed))" "$total"
 [ $failed -eq 0 ]

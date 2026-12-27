@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Checks that the skills stay wired together: every SKILL.md is linked by linkSkills.sh under its
-// own name, its Codex metadata names it, and the relative links and cross-skill paths in the
+// Checks that the skills stay wired together: every SKILL.md is named after its folder, and no two
+// share a name (linkSkills.sh links each one under its folder's name), its Codex metadata names it,
+// the plugin manifests list its parent folder, and the relative links and cross-skill paths in the
 // Markdown files point at files that exist. Usage: node scripts/checkSkills.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -17,14 +18,6 @@ const trackedFiles = execFileSync("git", ["ls-files"], { cwd: repositoryRoot, en
   .map((file) => join(repositoryRoot, file))
   .filter((file) => existsSync(file));
 
-// Skill registry: linkSkills.sh entries against the SKILL.md files on disk.
-const linkScript = join(repositoryRoot, "scripts/linkSkills.sh");
-const linkEntries = new Map(
-  [...readFileSync(linkScript, "utf8").matchAll(/^\s+"([a-z0-9-]+)\|([^"]+)"$/gm)].map(([, name, path]) => [
-    join(repositoryRoot, path),
-    name,
-  ]),
-);
 // Shared skills live under skills/. A skill inside a Hermes profile distribution (a folder holding
 // distribution.yaml) belongs to that profile and is installed with it, not linked.
 const insideDistribution = (file) => {
@@ -47,15 +40,15 @@ for (const skillDir of skillDirs) {
   if (!name) fail(skillFile, "frontmatter has no name");
   if (!description) fail(skillFile, "frontmatter has no description");
   if (name && name !== basename(skillDir)) fail(skillFile, `name "${name}" does not match its folder "${basename(skillDir)}"`);
-  if (!linkEntries.has(skillDir)) fail(linkScript, `no entry links ${relative(repositoryRoot, skillDir)}`);
-  else if (name && linkEntries.get(skillDir) !== name) fail(linkScript, `links ${name} as "${linkEntries.get(skillDir)}"`);
 
   const codexFile = join(skillDir, "agents/openai.yaml");
   if (!existsSync(codexFile)) fail(skillDir, "has no agents/openai.yaml");
   else if (name && !readFileSync(codexFile, "utf8").includes(`$${name}`)) fail(codexFile, `default_prompt does not name $${name}`);
 }
-for (const [path] of linkEntries) {
-  if (!skillDirs.includes(path)) fail(linkScript, `links ${relative(repositoryRoot, path)}, which has no SKILL.md`);
+// linkSkills.sh links every skill under its folder's name, so two folders with one name would replace each other's link.
+const byFolderName = Map.groupBy(skillDirs, (dir) => basename(dir));
+for (const [folderName, dirs] of byFolderName) {
+  if (dirs.length > 1) fail(dirs[0], `shares the folder name "${folderName}" with ${dirs.slice(1).map((dir) => relative(repositoryRoot, dir)).join(", ")}`);
 }
 
 // Plugin manifests (Claude Code and Codex): one name and version, the same skill folders, and every skill's
@@ -122,4 +115,4 @@ if (errors.length > 0) {
   console.error(`${errors.length} problem(s) in ${skillDirs.length} skills`);
   process.exit(1);
 }
-console.log(`${skillDirs.length} skills checked: registry, metadata, and links are consistent`);
+console.log(`${skillDirs.length} skills checked: names, metadata, manifests, and links are consistent`);
