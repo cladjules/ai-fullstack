@@ -7,7 +7,7 @@ Every skill reads the project's stack profile (`docs/stack.md`) first. `project-
 | When | Skill | Writes |
 | --- | --- | --- |
 | **Initial setup** | `project-setup` | Stack profile with the key metrics the user chose, CI workflows, update-bot and scanner config, secrets store, branch protection, cost alerts, data inventory |
-| **While coding** | `coding` | Threat model (risky changes), code, unit and API tests, a regression test per bug fix |
+| **While coding** | `coding` | Threat model (risky changes), code, unit and API tests, a regression test per bug fix; for a journey change, a contract in the plan and a parallel build (code, E2E spec, load scenario, and alarms at once, then SQL, docs, and security checked against the code) |
 | | `e2e-testing` | Browser spec with accessibility checks, and manual plan, for each journey; `@daily` tag by score |
 | | `monitoring` | Metrics offered to the user, then the monitoring plan, including the daily trend report |
 | | `monitoring`'s references | Instrumentation (telemetry), alarms and routes as code (alerting) |
