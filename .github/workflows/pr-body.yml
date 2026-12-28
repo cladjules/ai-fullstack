@@ -1,0 +1,42 @@
+# PR body: this repository runs the check project-setup scaffolds into projects (references/ci/pr-body.yml),
+# on the reference copy of the script. It checks that a pull request's description carries what its reviewer
+# and review-eval read (pull-requests, PR Body): the Proof table and the Monitoring decision on a change to
+# behavior, `Introduced by:` on a fix, and the footer on an agent PR. It checks the shape, never whether a claim
+# is true. The repository variable PR_BODY_CHECK is `warn` (the default) until the check has proven itself, then
+# `enforce`, with the check made required.
+name: PR body
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-body-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-body:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: skills/project-setup/references/ci/prBody.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The description carries its proof, its metric decision, and its footer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_BODY_CHECK: ${{ vars.PR_BODY_CHECK || 'warn' }}
+        run: |
+          CHANGED_FILES="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path')"
+          export CHANGED_FILES
+          bash skills/project-setup/references/ci/prBody.sh

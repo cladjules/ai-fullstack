@@ -82,7 +82,7 @@ It shows every command before running it, and the jobs stay paused until you sta
 
 ### GitHub Actions
 
-`/ai-fullstack:project-setup` scaffolds the workflows: the checks on every PR (tests, code and secret scans, the dependency check, fail-first proof, before and after screenshots) and the daily run on staging (browser tests with accessibility checks, the load smoke test, the dependency audit, the secret sweep). None of them runs an agent.
+`/ai-fullstack:project-setup` scaffolds the workflows: the checks on every PR (tests, code and secret scans, the dependency check, fail-first proof, the PR-body check, before and after screenshots) and the daily run on staging (browser tests with accessibility checks, the load smoke test, the dependency audit, the secret sweep). None of them runs an agent.
 
 ## 🧹 The work that gets skipped after the code
 

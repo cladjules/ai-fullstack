@@ -137,5 +137,54 @@ out="$(bash "$here/prScreenshotRoutes.sh" "$shots/none.txt" "$shots/empty.md")"
 total=$((total + 1))
 [ -z "$out" ] || { failed=$((failed + 1)); printf 'FAIL screenshot routes, no page: got %s\n' "$out"; }
 
+# prBody.sh: the Proof table and the metric decision on a change to behavior, `Introduced by:` on a fix, the
+# footer on an agent PR. Warn mode reports and passes; enforce fails.
+good_body='## Summary
+- Adds the order list.
+
+## Proof
+| Claim | Proof | Kind |
+| --- | --- | --- |
+| The list is paginated | `orders.test.ts` in the CI run | CI check |
+| The empty state reads well | none | Check by hand |
+
+## Monitoring
+- none: the list reads one indexed query; `orders.list` errors already page.
+
+## Testing
+- `npm test`: passed.
+
+Agent: Claude Code · Model: claude-opus-5-5 · Skills: ai-fullstack 0.5.20 · Session: abc · Task: card'
+run_body() { # run_body <title> <labels> <files> <body> [mode]
+  local out code
+  out="$(PR_TITLE="$1" PR_LABELS="$2" CHANGED_FILES="$3" PR_BODY="$4" PR_BODY_CHECK="${5:-enforce}" bash "$here/prBody.sh" 2>&1)"
+  code=$?
+  printf '%s\n%s' "$code" "$out"
+}
+code_files="$(printf 'app/orders/page.tsx\nREADME.md')"
+r="$(run_body 'feat: Order list' agent "$code_files" "$good_body")"; expect 'complete body passes' "${r%%$'\n'*}" 0 "$r" 'carries what'
+r="$(run_body 'docs: Fix a typo' agent "$(printf 'README.md\ndocs/setup.md')" "Fixes a typo.
+
+Agent: Claude Code · Model: m · Skills: s · Task: chat")"; expect 'documentation needs no Proof' "${r%%$'\n'*}" 0 "$r" 'carries what'
+r="$(run_body 'feat: Order list' '' "$code_files" "${good_body/\#\# Proof/## Notes}")"; expect 'missing Proof fails' "${r%%$'\n'*}" 1 "$r" 'No `## Proof` table'
+r="$(run_body 'feat: Order list' '' "$code_files" "${good_body/Check by hand/Trust me}")"; expect 'unknown Kind fails' "${r%%$'\n'*}" 1 "$r" 'Kind is "Trust me"'
+r="$(run_body 'feat: Order list' '' "$code_files" "${good_body/| Kind |/| Type |}")"; expect 'no Kind column fails' "${r%%$'\n'*}" 1 "$r" 'needs a Kind column'
+r="$(run_body 'feat: Order list' '' "$code_files" "${good_body/- none: the list*page./- TBD}")"; expect 'no metric decision fails' "${r%%$'\n'*}" 1 "$r" 'No metric decision'
+r="$(run_body 'feat: Order list' '' "$code_files" "${good_body/- none: the list*page./- new metric orders.list_ms, panel and alert added (log line)}")"; expect 'a new metric counts' "${r%%$'\n'*}" 0 "$r" 'carries what'
+r="$(run_body 'fix: Empty cart total' '' "$code_files" "$good_body")"; expect 'fix without Introduced by fails' "${r%%$'\n'*}" 1 "$r" 'Introduced by: #N'
+r="$(run_body 'fix(cart): Empty cart total' '' "$code_files" "Introduced by: #41
+$good_body")"; expect 'fix with Introduced by passes' "${r%%$'\n'*}" 0 "$r" 'carries what'
+r="$(run_body 'fix: Empty cart total' '' "$code_files" "Introduced by: unknown (predates pull requests)
+$good_body")"; expect 'unknown origin with a reason passes' "${r%%$'\n'*}" 0 "$r" 'carries what'
+r="$(run_body 'feat: Order list' agent "$code_files" "${good_body%%Agent:*}")"; expect 'agent PR without footer fails' "${r%%$'\n'*}" 1 "$r" 'ends with the footer'
+r="$(run_body 'feat: Order list' '' "$code_files" "${good_body%%Agent:*}")"; expect 'a person PR needs no footer' "${r%%$'\n'*}" 0 "$r" 'carries what'
+r="$(run_body 'feat: Order list' agent '' 'No sections at all.')"; expect 'no file list counts as behavior' "${r%%$'\n'*}" 1 "$r" 'No `## Proof` table'
+r="$(run_body 'chore: Bump the version' agent 'package.json' "Proof: not needed - only the version changes.
+
+Agent: Claude Code · Model: m · Skills: s · Task: chat")"; expect 'Proof: not needed with a reason passes' "${r%%$'\n'*}" 0 "$r" 'carries what'
+r="$(run_body 'chore: Bump the version' '' 'package.json' 'Proof: not needed')"; expect 'Proof: not needed without a reason fails' "${r%%$'\n'*}" 1 "$r" 'No `## Proof` table'
+r="$(run_body 'feat: Order list' '' "$code_files" 'Nothing.' warn)"; expect 'warn mode passes and warns' "${r%%$'\n'*}" 0 "$r" '::warning title=PR description::'
+r="$(run_body 'feat: Order list' '' "$code_files" "$(printf '%s' "$good_body" | sed 's/$/\r/')")"; expect 'Windows line endings pass' "${r%%$'\n'*}" 0 "$r" 'carries what'
+
 printf '%d/%d proof script cases passed\n' "$((total - failed))" "$total"
 [ $failed -eq 0 ]

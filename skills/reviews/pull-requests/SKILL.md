@@ -150,7 +150,7 @@ Default body:
 - ...
 ```
 
-Leave Proof out only when nothing changes behavior (docs, comments, formatting), and say so in the Summary.
+Leave Proof out only when nothing changes behavior (docs, comments, formatting, a version bump), and say so in the Summary with a line `Proof: not needed - <reason>`, which the PR-body check reads.
 
 **Monitoring** records the metric decision every behavior change makes (`monitoring`, Every Pull Request): `new metric <name>, panel and alert added (alarm, about $<n> a month; or log line)`, `adds <operation or attribute> to <existing metric>`, or `none: <reason>` (no new failure path, or the metric that already covers it, named). A new or changed metric names its dashboard panel and its alert, and a new alarm its monthly cost (`monitoring`, Alarm Cost). With a PR template that has no Monitoring section, add one, as for Proof. Leave it out only when Proof is left out.
 
@@ -165,6 +165,8 @@ Add sections only when useful:
 - `## Self-check` when an agent checked the diff against the recurring misses (see Self-Check Against Recurring Misses).
 
 Never claim tests were run if they were not. If not run, write `Not run (reason).`
+
+Where the project runs the PR-body check (`project-setup`, Proof and test trust), a change to behavior without its Proof table or Monitoring decision, a fix without its `Introduced by:` line, or an agent PR without its footer shows on the PR as a warning, or fails once the project enforces it.
 
 ## Proof
 
