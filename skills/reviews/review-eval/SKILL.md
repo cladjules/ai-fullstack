@@ -27,7 +27,7 @@ Use real data only: what broke after a merge, what reviewers wrote, and what cha
 | Effort | Review rounds before approval, PRs approved with no change requested, CI failures after the PR opened, time to approval, model cost per merged PR | How much human attention each merged PR costs |
 | Outcome comments | The `Review outcome:` comment on a merged agent PR (see `pull-requests`, Review Outcome) | The PR's misses, questions, and rounds, without working them out again |
 | Self-check sections | The `## Self-check` section of an agent PR's description (see `pull-requests`, Self-Check Against Recurring Misses) | Misses the agent caught before review |
-| The PR's footer | The `Agent · Model · Skills · Session · Task` line ending an agent PR (see `pull-requests`, Creating The PR) | Who wrote it with which skills version, the task to replay, and the session whose transcript shows why |
+| The PR's footer | The `Agent · Model · Skills · Session · Task · Build` line ending an agent PR (see `pull-requests`, Creating The PR) | Who wrote it with which skills version, the task to replay, the session whose transcript shows why, and whether it was built in parallel |
 
 - **Which PRs are the agents'**: the bot account or label the profile names. `pull-requests` adds the `agent` label and the footer when an agent opens the PR.
 - **Read from GitHub on every pass,** over the window (for example the last 4 weeks of merged PRs), plus the shipped bugs found in the window for PRs merged before it. Do not copy comments into the repository; keep only the decision log below.
@@ -104,6 +104,7 @@ Report per window, for each agent and model, what shipped first:
 - Misses the self-check caught before review, by kind, counted apart from confirmed misses.
 - Review precision (findings fixed against findings rejected) and escapes.
 - Model cost per merged PR.
+- Parallel against single-session builds (the footer's Build): cost per merged PR, review rounds, shipped bugs, and build time (card approved to pull request opened), so `coding`'s Parallel Build keeps proving it pays.
 - The trend against the previous window.
 
 An approval with no change requested is a pass, and a pass can hide a weak review: when a PR approved that way later ships a bug, say so beside the approval share.

@@ -81,6 +81,7 @@ For any new project or non-trivial feature, plan before changing files:
 - Never downgrade a dependency, directly or through an override or resolution. When an install or upgrade only works with an older version, stop and ask the user.
 - Keep implementation plans concrete: list the files/modules to create or edit and what changes in each.
 - Plan pull requests a reviewer can read well: about 400 changed lines at most, lockfiles, generated code, and snapshots aside. When the work is bigger, list the pull requests in order (a refactor first, a migration before the code that uses it, unrelated fixes apart, a large feature in steps behind a flag) — see `skills/reviews/pull-requests/SKILL.md`, Workflow. Before planning a large change, check whether less code solves the same problem.
+- When the change adds or changes a user journey, end the plan with its contract (Section 6a), so the code, the E2E spec, the load scenario, and the alarms can be written at the same time.
 - For a change that touches money or value transfer, authentication or authorization, personal data, or a schema, add a short threat model to the plan, about five lines: what is at risk, who could attack it (an anonymous visitor, a second normal account, a stolen token), the rules that must always hold (no cross-user access, no unauthenticated mutation, no write-once field overwritten, fail closed when a dependency is down), and a test for each rule. Put it in the PR description so `code-review`'s security pass starts from it.
 
 ---
@@ -131,6 +132,55 @@ Project preferences:
 - Use camelCase for filenames. Do not create snake_case or kebab-case filenames unless a tool/framework requires generated names.
 - Prefer pnpm for package management and scripts.
 - Keep all tests in the repository root `__tests__` folder when the project does not already have a different test convention.
+
+---
+
+## 6a. Parallel Build
+
+A change to a user journey ships code, tests, an E2E spec, a load scenario, alarms, and docs. Most of these depend on the plan, not on each other, so when the runtime can start subagents (Claude Code's Agent tool), write them at the same time instead of one after another. Each subagent also starts with a fresh context: the spec and the docs are not written last, by a session already full of everything before them.
+
+**When:** the change adds or changes a user journey, or needs at least three of an E2E spec, a load scenario, monitoring and alarms, a migration with new queries, and docs. A bug fix, a small change, or a runtime without subagents stays one session, in the order of Sections 6 to 8: there, starting agents costs more than it saves.
+
+**1. Write the contract.** It lets the agents work apart without guessing at each other, so it goes in the plan (Section 4) before anything is built:
+
+- the acceptance criteria, numbered, each one a test;
+- the files to create or change, each with its owner (step 2);
+- the types, functions, Server Actions, routes, and endpoints that cross owners, with their inputs, outputs, and errors;
+- the roles and accessible names (or test IDs) of the elements the E2E spec drives;
+- the tables, columns, and queries the change adds;
+- the failure paths, and the metric or log line each one emits (`$monitoring`).
+
+When a bug fix does fan out, its regression test still comes first: written, run, and failing on the base branch (`$regression-testing`).
+
+**2. Fan out.** Start the subagents in one message, each in the foreground, so they run together and the session waits for all of them. Give each one the contract word for word, the files it owns, and the skill it follows:
+
+| Agent | Owns | Follows | Model |
+| --- | --- | --- | --- |
+| Implementer | source, migrations, unit, integration, and `httpyac` tests, and the metric and log calls the contract names | this skill | the strongest |
+| E2E | the browser spec with its accessibility checks, and the manual plan | `$e2e-testing` | the strongest |
+| Load | the journey's load scenario | `$load-testing` | a faster one |
+| Monitoring | the monitoring plan, and the alarms and dashboard panels as code | `$monitoring` | a faster one |
+
+Every subagent:
+
+- edits only the files it owns, and puts a change another owner's file needs in its reply instead;
+- never commits, switches branches, stashes, installs a package, or runs a formatter or fixer across the project; a package it needs goes in its reply;
+- follows the contract, and when part of it cannot hold (a name, a route, a shape), stops that part and says why rather than working around it;
+- replies with the files it changed, the commands it ran and their results, and any contract change it needs.
+
+Start at most four subagents at once: more mostly runs into the model's rate limits.
+
+**3. Check against the code** once the implementer is done, in parallel where the checks do not depend on each other. The checks report; the owner fixes:
+
+- **SQL:** every new or changed query against its budget: queries per request, `EXPLAIN`, indexes ([skills/performance.md](skills/performance.md), and [skills/drizzle-orm.md](skills/drizzle-orm.md) for Drizzle). A faster model.
+- **E2E:** the spec runs against the app when it can run locally, and the E2E agent fixes the steps where the code differs from the contract. When the app cannot run here, the spec runs against staging before merge (`$e2e-testing`).
+- **Docs:** the feature doc and the endpoint docs, written from the code as built (Section 7). A faster model.
+- **Security,** for a money, auth, or personal-data change: one pass over the diff, starting from the plan's threat model (`$code-review`, Adversarial Threat-Model Pass).
+- **Infrastructure,** for a change to infrastructure code: `infra-review`'s IaC Change Rules.
+
+**4. Finish in the session that started them:** apply what the checks found, or start the owner again with the finding and its contract; settle any contract change across every owner it touches; regenerate generated docs; run the formatter, linter, type check, and every test; then commit and open the pull request (`$pull-requests`), with `Build: parallel, <n> agents` in its footer so `$review-eval` can compare parallel builds with single-session ones.
+
+A parallel build costs more tokens than one session, because each agent reads the contract and the code it needs, and it finishes sooner. Whether it pays is measured, not assumed: `$review-eval` compares cost per merged PR, review rounds, and build time between the two.
 
 ---
 
@@ -212,6 +262,7 @@ Before marking a task complete, verify:
 - [ ] The live-query vs stored/derived-data decision is explicit, with ingestion/cron maintenance and an idempotent backfill plan where applicable
 - [ ] Next.js routes prefer static or cached rendering for non-personalized data with an explicit freshness window (normally at least 60 seconds)
 - [ ] Redis was considered when available, and redundant caching layers were avoided or intentionally documented
+- [ ] A change to a user journey has its contract in the plan; when it was built in parallel, each subagent kept to its own files and every check in Section 6a, step 3, ran against the code
 - [ ] Bug fixes include regression coverage for the original failure, and adjacent affected behavior was reviewed
 - [ ] Each changed user journey has its E2E spec, with accessibility checks, and its load scenario in the same change, with the `@daily` tag decided by score
 - [ ] Relevant debug logs were added or updated without exposing sensitive data

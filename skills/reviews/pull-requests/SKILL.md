@@ -235,6 +235,7 @@ Agent: Claude Code · Model: claude-opus-5-5 · Skills: ai-fullstack 0.5.2 · Se
 - **Skills:** the version in the path the skills load from (`~/.claude/plugins/cache/ai-fullstack/ai-fullstack/<version>/`), or the commit of the ai-fullstack checkout they are linked from.
 - **Session:** the agent's session id (`$CLAUDE_CODE_SESSION_ID` in Claude Code; leave it out when the agent has none). It finds the transcript on the machine that ran it; never paste the transcript itself.
 - **Task:** where the work came from: `card`, `chat`, or the routine that started it (`error-triage`, `daily run`, `dependency-triage`, `maintenance`). For a card, add its link when Link The Ticket allows it: `Task: card <link>`.
+- **Build:** `Build: parallel, <n> agents` when the change was built with `coding`'s Parallel Build; leave it out for a single session.
 
 If `gh` is not authenticated or the repository has no GitHub remote, report the blocker clearly and leave the branch and commit ready for the user.
 
