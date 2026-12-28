@@ -526,5 +526,63 @@ claude_npm='{"tool_name":"Bash","tool_input":{"command":"npm test"},"cwd":"/tmp"
 check_adapter block "$(printf '%s' "$hermes_npm" | bash "$broken/adapters/hermes/hook.sh" | hermes_action)" 'Hermes with a failing guard blocks'
 check_adapter deny "$(printf '%s' "$claude_npm" | bash "$broken/adapters/claude/hook.sh" | claude_action)" 'Claude with a failing guard denies'
 
+# Build agents (coding's Parallel Build): git beyond reading, installs, and formatters are the session's; a write
+# in the project must be a file, or under a folder, the contract gives the role; a checker writes nothing.
+contract="$fixture/contract.json"
+cat > "$contract" <<'EOF'
+{"goal":"Order list","journey":true,"changes":[
+  {"file":"src/orders.ts","owner":"implementer","change":"the list query"},
+  {"file":"e2e/orders/","owner":"e2e-writer","change":"the journey spec"}]}
+EOF
+# check_role <expected> <role> <contract> <cwd> <command | --path file>
+check_role() {
+  local expected="$1" role="$2" contract_file="$3" dir="$4" got
+  shift 4
+  got="$(GUARD_AGENT_ROLE="$role" GUARD_CONTRACT="$contract_file" bash "$guard" "$@" "$dir" "$dir" | cut -f1)"
+  got="${got:-allow}"
+  total=$((total + 1))
+  if [ "$got" != "$expected" ]; then
+    failed=$((failed + 1))
+    printf 'FAIL %s expected %s, got %s: %s\n' "$role" "$expected" "$got" "$*"
+  fi
+}
+for c in 'git status' 'git diff --stat' 'git log --oneline -3' 'git branch --show-current' 'npm test' 'npx vitest run src' \
+  'npm run test -- orders' 'npx playwright test e2e/orders' 'npx prettier --check .' 'npx eslint src'; do
+  check_role allow implementer "$contract" "$feat" "$c"
+done
+for c in 'git commit -m x' 'git add -A' 'git stash' 'git checkout -b other' 'git switch main' 'git reset --soft HEAD~1' \
+  'git branch other' 'git push' 'npm install zod' 'npm i -D vitest' 'pnpm add zod' 'yarn' 'yarn add zod' 'pip install x' \
+  'npx prettier --write .' 'npx eslint --fix src' 'npm run format' 'npm run lint:fix' 'cd src && npx biome check --write .'; do
+  check_role deny implementer "$contract" "$feat" "$c"
+done
+check_role allow implementer "$contract" "$proj" --path "$proj/src/orders.ts"
+check_role deny implementer "$contract" "$proj" --path "$proj/src/payments.ts"
+check_role deny implementer "$contract" "$proj" --path "$proj/e2e/orders/list.spec.ts"
+check_role allow e2e-writer "$contract" "$proj" --path "$proj/e2e/orders/list.spec.ts"
+check_role deny e2e-writer "$contract" "$proj" --path "$proj/e2e/checkout.spec.ts"
+check_role allow implementer "$contract" "$proj" --path /private/tmp/claude-502/scratch/notes.md
+check_role allow implementer "$contract" "$proj" 'echo x > src/orders.ts'
+check_role deny implementer "$contract" "$proj" 'echo x > src/payments.ts'
+check_role deny implementer "$contract" "$proj" 'rm src/payments.ts'
+check_role deny implementer "$contract" "$proj" 'mv src/orders.ts src/orderList.ts'
+check_role deny implementer "$fixture/missing.json" "$proj" --path "$proj/src/orders.ts"
+check_role deny sql-checker "$contract" "$proj" --path "$proj/src/orders.ts"
+check_role allow sql-checker "$contract" "$feat" 'git log -1'
+# Any other subagent type, and the session itself, get no build-agent rules.
+check_role allow Explore "$contract" "$feat" 'git commit -m x'
+check_role allow '' "$contract" "$proj" --path "$proj/src/payments.ts"
+# The Claude adapter reads the role from the payload's agent_type and the contract from its scratchpad.
+scratch="$fixture/scratch"
+mkdir -p "$scratch"
+cp "$contract" "$scratch/contract.json"
+subagent_write() {
+  jq -n --arg t "$1" --arg f "$2" --arg d "$proj" --arg s "$scratch" \
+    '{tool_name:"Write",tool_input:{file_path:$f},cwd:$d,agent_type:$t,scratchpad_dir:$s}' |
+    CLAUDE_PROJECT_DIR="$proj" bash "$here/adapters/claude/hook.sh" | jq -r '.hookSpecificOutput.permissionDecision // empty'
+}
+check_adapter "" "$(subagent_write ai-fullstack:implementer "$proj/src/orders.ts")" 'build agent writes its own file'
+check_adapter deny "$(subagent_write ai-fullstack:implementer "$proj/src/payments.ts")" 'build agent writes a file it does not own'
+check_adapter "" "$(subagent_write Explore "$proj/src/payments.ts")" 'another subagent type writes'
+
 printf '%d/%d guard cases passed\n' "$((total - failed))" "$total"
 [ $failed -eq 0 ]

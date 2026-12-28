@@ -22,6 +22,14 @@ cwd="$(field .cwd)"
 project="${CLAUDE_PROJECT_DIR:-$cwd}"
 memory_dir="$HOME/.claude/projects/$(printf '%s' "$project" | sed 's/[^A-Za-z0-9]/-/g')/memory"
 export GUARD_EXTRA_ROOTS="$memory_dir:$HOME/.claude/plans"
+# A subagent's call carries its type (`ai-fullstack:implementer`); a build agent's contract is contract.json in
+# the scratchpad the session shares with its subagents (coding's Parallel Build).
+agent_type="$(field .agent_type)"
+if [ -n "$agent_type" ]; then
+  export GUARD_AGENT_ROLE="${agent_type##*:}"
+  scratchpad="$(field .scratchpad_dir)"
+  [ -n "$scratchpad" ] && export GUARD_CONTRACT="$scratchpad/contract.json"
+fi
 status=0
 case "$tool" in
   Write | Edit | MultiEdit | NotebookEdit)

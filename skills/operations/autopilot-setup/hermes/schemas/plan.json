@@ -1,0 +1,122 @@
+{
+  "title": "Card plan",
+  "description": "A card's plan, and for a change to a user journey its contract (the coding skill, Parallel Build). The autopilot's planning run fills it; the build session writes it to contract.json in its scratchpad, where the guard reads which files each build agent may write.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["goal", "journey", "changes", "tests", "risks", "questions"],
+  "properties": {
+    "goal": { "type": "string", "minLength": 1, "description": "What the card achieves, in one or two sentences." },
+    "journey": { "type": "boolean", "description": "True when the card adds or changes a user journey. The plan then carries the full contract." },
+    "threatModel": { "type": "string", "description": "For money, authentication or authorization, personal data, or a schema: what is at risk, who could attack it, the rules that must hold, and a test for each." },
+    "acceptanceCriteria": {
+      "type": "array",
+      "description": "Numbered criteria, each one a test.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^AC[0-9]+$" },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every file to create or change, with the agent that owns it. The guard lets a build agent write only its own files.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "owner", "change"],
+        "properties": {
+          "file": { "type": "string", "minLength": 1, "pattern": "^[^*?]+$", "description": "A path from the repository root, with no glob; a folder ends with / and covers every file under it. List the folder for files a tool names, such as migrations." },
+          "owner": {
+            "type": "string",
+            "enum": ["session", "implementer", "e2e-writer", "load-writer", "monitoring-writer", "docs-writer"],
+            "description": "session for what the session that starts the agents writes itself, such as package.json."
+          },
+          "change": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "interfaces": {
+      "type": "array",
+      "description": "The names and shapes that cross owners: routes, endpoints, Server Actions, functions, types, events, jobs.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "kind", "input", "output", "errors"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["route", "endpoint", "server-action", "function", "type", "event", "job"] },
+          "input": { "type": "string" },
+          "output": { "type": "string" },
+          "errors": { "type": "string" }
+        }
+      }
+    },
+    "e2eTargets": {
+      "type": "array",
+      "description": "The elements the E2E spec drives, by role and accessible name (or test ID).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["page", "role", "name"],
+        "properties": {
+          "page": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tables", "queries"],
+      "properties": {
+        "tables": { "type": "array", "items": { "type": "string" }, "description": "Tables and columns added or changed." },
+        "queries": { "type": "array", "items": { "type": "string" }, "description": "Queries added or changed, and the request or job that runs each." }
+      }
+    },
+    "failurePaths": {
+      "type": "array",
+      "description": "Each way the change can fail in production, and the metric or log line it emits.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "signal", "name"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "signal": { "type": "string", "enum": ["metric", "log"] },
+          "name": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "integration", "e2e", "load"],
+      "description": "What proves it at each layer, or why a layer does not apply.",
+      "properties": {
+        "unit": { "type": "string" },
+        "integration": { "type": "string" },
+        "e2e": { "type": "string" },
+        "load": { "type": "string" }
+      }
+    },
+    "risks": { "type": "array", "items": { "type": "string" } },
+    "questions": { "type": "array", "items": { "type": "string" }, "description": "Only questions that block the plan; empty when there are none." },
+    "splitInto": { "type": "array", "items": { "type": "string" }, "description": "The smaller cards, one pull request each, when the card needs more than one." }
+  },
+  "if": { "type": "object", "required": ["journey"], "properties": { "journey": { "type": "boolean", "const": true } } },
+  "then": {
+    "type": "object",
+    "required": ["acceptanceCriteria", "interfaces", "e2eTargets", "data", "failurePaths"],
+    "properties": {
+      "acceptanceCriteria": { "type": "array", "minItems": 1 },
+      "e2eTargets": { "type": "array", "minItems": 1 },
+      "failurePaths": { "type": "array", "minItems": 1 }
+    }
+  }
+}

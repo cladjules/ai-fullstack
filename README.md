@@ -261,13 +261,14 @@ A hook checks every command before it runs, in Claude Code, Codex, and Hermes:
 - 📁 Writing or deleting files outside the project and temp folders asks first.
 - 🙈 `.env` files are never read; programs can load them without the agent seeing the values.
 - 🌐 `gh api` writes and `curl` uploads ask first.
+- 🧱 Build agents in a parallel build write only the files their contract gives them, and leave git and installs to the session.
 
 Full rules: [guardrails/README.md](guardrails/README.md). How the skills chain from setup to production, with example tools: [docs/lifecycle.md](docs/lifecycle.md).
 
 ## 🤝 Contributing
 
 - Link the skills while working on them: `npm run skills:link` (into Claude Code, Codex, Copilot, and `~/.agents`; `-- --only claude,codex` for some) and `npm run skills:unlink`. Use the links or the plugin for an agent, not both.
-- Keep skills focused, with detail in reference files next to them. Every `SKILL.md` has `name` and `description` frontmatter.
+- Keep skills focused, with detail in reference files next to them. Every `SKILL.md` has `name` and `description` frontmatter. The build agents live in `agents/`; `npm run skills:check` keeps them in step with the guard's roles and the plan schema.
 - Follow Conventional Commits. Run `npm run skills:check`, `npm run guardrails:test`, and `npm run scripts:test` before a PR; CI runs all three.
 
 ## License

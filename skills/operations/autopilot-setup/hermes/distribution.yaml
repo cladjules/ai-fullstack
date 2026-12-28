@@ -13,4 +13,5 @@ distribution_owned:
   - config.yaml
   - skills
   - cron
+  - schemas
   - distribution.yaml

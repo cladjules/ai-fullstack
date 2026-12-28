@@ -29,6 +29,10 @@
 #    sending one is denied (shell readers, `< .env`, cp, curl/gh uploads, inline code that opens one or calls
 #    dotenv, and with --read the agent's own Read/Grep tools). .env.example and friends stay readable, and a
 #    program that loads the file itself (`--env-file`) passes.
+#  - Build agents (coding's Parallel Build), named by GUARD_AGENT_ROLE, with the change's contract in
+#    GUARD_CONTRACT: git beyond reading, package installs, and formatters or fixers are denied (the session that
+#    started them does those once), and a write inside the project is denied unless the contract gives that
+#    file, or a folder holding it, to the role. A checker role writes nothing in the project.
 # Agent-agnostic core. Usage:
 #   guard.sh "<shell command>" [cwd] [project-dir]     check a shell command
 #   guard.sh --path <file> [cwd] [project-dir]         check a file an agent tool is about to write
@@ -416,6 +420,7 @@ rm_check() {
       decide ask "rm $outside_reason: $a"
       return
     fi
+    role_write_check "$a"
     paths=$((paths + 1))
   done
   [ $paths -gt 0 ] || decide ask "rm with no path the guard can check (e.g. xargs rm) needs your approval (guardrails)."
@@ -441,6 +446,7 @@ move_copy_check() {
       decide ask "${w##*/} moving or overwriting files $outside_reason: $a"
       return
     fi
+    role_write_check "$a"
   done
 }
 
@@ -466,6 +472,7 @@ redirect_check() {
       decide ask "Writing to a file $outside_reason: $target"
       return
     fi
+    role_write_check "$target"
   done
   split_words "$1"
   [ "${words[0]}" = tee ] || return
@@ -475,6 +482,7 @@ redirect_check() {
       decide ask "tee writing to a file $outside_reason: $a"
       return
     fi
+    role_write_check "$a"
   done
 }
 
@@ -1196,6 +1204,103 @@ inline_env_check() {
   return 0
 }
 
+# Build agents: subagents a session starts to write one part of a change (coding's Parallel Build). The adapter
+# names the role in GUARD_AGENT_ROLE (the subagent's type, without its plugin prefix) and the contract in
+# GUARD_CONTRACT (contract.json in the session's scratchpad). Any other role gets no extra rules.
+build_writer_roles=" implementer e2e-writer load-writer monitoring-writer docs-writer "
+build_checker_roles=" sql-checker "
+role="${GUARD_AGENT_ROLE:-}"
+if [ -n "$role" ]; then
+  case "$build_writer_roles$build_checker_roles" in *" $role "*) ;; *) role="" ;; esac
+fi
+role_git_reason="Build agents leave git to the session that started them: it commits once, at the end (guardrails). Say in your reply what should be committed."
+role_install_reason="Build agents do not install packages (guardrails): name the package and why in your reply, and the session adds it."
+role_format_reason="Build agents do not run formatters or fixers, which rewrite files other agents own (guardrails). The session runs them once, at the end."
+
+# The paths (from the repository root) the contract gives this role; a folder ends with /.
+role_owned=()
+role_contract_ok=0
+if [ -n "$role" ] && [ -f "${GUARD_CONTRACT:-}" ] && command -v jq >/dev/null 2>&1 &&
+  jq -e 'type == "object" and (.changes | type == "array")' "$GUARD_CONTRACT" >/dev/null 2>&1; then
+  role_contract_ok=1
+  while IFS= read -r owned; do
+    [ -n "$owned" ] && role_owned+=("$owned")
+  done < <(jq -r --arg r "$role" '.changes[] | select(.owner == $r) | .file' "$GUARD_CONTRACT" 2>/dev/null)
+fi
+
+# Denies a build agent's write inside the project unless the contract gives the file to its role. Outside the
+# project the other checks decide.
+role_write_check() {
+  [ -n "$role" ] || return 0
+  local a="$1" base="${base_dir:-$eff_dir}" p proj rel f
+  case "$a" in /dev/* | '&'* | '') return 0 ;; esac
+  expand_temp_path "$a" && a="$tp"
+  case "$a" in /*) ;; *) [ -n "$base" ] || return 0 ;; esac
+  p="$(physical_path "$(absolute_path "$a" "$base")" 0)" || return 0
+  proj="$(physical_path "$(absolute_path "$project" "$cwd")" 1)" || return 0
+  case "$p" in "$proj"/*) ;; *) return 0 ;; esac
+  case "$build_checker_roles" in
+    *" $role "*) decide deny "A $role only reports: it writes no file in the project (guardrails). Put what you found in your reply."; return ;;
+  esac
+  if [ $role_contract_ok = 0 ]; then
+    decide deny "Build agents write only the files their contract gives them, and there is no readable contract (guardrails): the session writes contract.json to its scratchpad before it starts build agents."
+    return
+  fi
+  rel="${p#"$proj"/}"
+  for f in ${role_owned[@]+"${role_owned[@]}"}; do
+    f="${f#./}"
+    case "$f" in
+      */) case "$rel" in "$f"*) return 0 ;; esac ;;
+      *) [ "$rel" = "$f" ] && return 0 ;;
+    esac
+  done
+  decide deny "The contract does not give $rel to the $role (guardrails). Name the file and why in your reply, and the session updates the contract."
+}
+
+# git beyond reading is the session's: build agents may look, not commit, stage, switch, or stash.
+role_git_check() {
+  [ -n "$role" ] || return 0
+  case "$sub" in
+    status | diff | log | show | blame | grep | ls-files | ls-tree | rev-parse | describe | shortlog | cat-file | \
+      check-ignore | show-ref | merge-base | for-each-ref | rev-list | help | version) return 0 ;;
+    branch) [ ${#args[@]} -eq 0 ] || [ "${args[*]}" = --show-current ] && return 0 ;;
+    remote) [ ${#args[@]} -eq 0 ] || [ "${args[*]}" = -v ] && return 0 ;;
+    config) case "${args[0]:-}" in --get | --get-all | --list | -l) return 0 ;; esac ;;
+  esac
+  decide deny "$role_git_reason"
+}
+
+# Package installs and formatters or fixers, which change the lockfile or files other agents own.
+role_command_check() {
+  [ -n "$role" ] || return 0
+  split_words "$1"
+  local i=0 n=${#words[@]} prog next all
+  while [ $i -lt $n ]; do
+    case "${words[$i]}" in [A-Za-z_]*=* | sudo | env | command | nohup | time | exec | xargs) i=$((i + 1)) ;; *) break ;; esac
+  done
+  [ $i -lt $n ] || return 0
+  prog="${words[$i]##*/}"
+  next="${words[$((i + 1))]:-}"
+  all=" ${words[*]:$i} "
+  case "$prog" in
+    npm | pnpm | yarn | bun)
+      case "$next" in
+        install | i | add | ci | uninstall | un | remove | rm | update | up | upgrade | link | dedupe) decide deny "$role_install_reason"; return ;;
+        '') [ "$prog" = yarn ] && { decide deny "$role_install_reason"; return; } ;;
+        run) case "${words[$((i + 2))]:-}" in format | format:* | fix | fix:* | lint:fix) decide deny "$role_format_reason"; return ;; esac ;;
+        format | fix) decide deny "$role_format_reason"; return ;;
+      esac ;;
+    pip | pip3 | uv | poetry | gem | cargo | brew)
+      case "$next" in install | add | pip | sync) decide deny "$role_install_reason"; return ;; esac ;;
+  esac
+  case "$all" in
+    *" prettier "* | *"/prettier "*) case "$all" in *" --write "* | *" -w "*) decide deny "$role_format_reason" ;; esac ;;
+    *" eslint "* | *"/eslint "*) case "$all" in *" --fix "*) decide deny "$role_format_reason" ;; esac ;;
+    *" biome "* | *"/biome "*) case "$all" in *" --write "* | *" --fix "* | *" format "*) decide deny "$role_format_reason" ;; esac ;;
+  esac
+  return 0
+}
+
 eff_dir="$cwd"
 
 if [ $read_mode = 1 ]; then
@@ -1205,6 +1310,7 @@ fi
 
 if [ $path_mode = 1 ]; then
   path_allowed "$cmd" || decide ask "Writing a file $outside_reason: $cmd"
+  role_write_check "$cmd"
   [ -n "$decision" ] && printf '%s\t%s\n' "$decision" "$reason"
   exit 0
 fi
@@ -1222,6 +1328,7 @@ while IFS= read -r segment; do
   done
   track_cd "$segment"
   if parse_git "$segment"; then
+    role_git_check
     case "$sub" in
       commit) commit_check ;;
       push) push_check ;;
@@ -1244,6 +1351,7 @@ while IFS= read -r segment; do
   if curl_writes "$segment"; then
     decide ask "curl sending data (POST/PUT/DELETE, -d, -F, -T, --json) or writing to a named file needs your approval (guardrails)."
   fi
+  role_command_check "$segment"
   rm_check "$segment"
   move_copy_check "$segment"
   redirect_check "$segment"

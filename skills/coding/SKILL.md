@@ -141,40 +141,37 @@ A change to a user journey ships code, tests, an E2E spec, a load scenario, alar
 
 **When:** the change adds or changes a user journey, or needs at least three of an E2E spec, a load scenario, monitoring and alarms, a migration with new queries, and docs. A bug fix, a small change, or a runtime without subagents stays one session, in the order of Sections 6 to 8: there, starting agents costs more than it saves.
 
-**1. Write the contract.** It lets the agents work apart without guessing at each other, so it goes in the plan (Section 4) before anything is built:
+**1. Write the contract** as JSON that follows the [plan schema](../operations/autopilot-setup/hermes/schemas/plan.json), in the plan (Section 4) before anything is built. It lets the agents work apart without guessing at each other:
 
 - the acceptance criteria, numbered, each one a test;
-- the files to create or change, each with its owner (step 2);
+- every file to create or change, each with its owner (step 2), with no globs; a folder ending in `/` covers the files a tool names, such as migrations;
 - the types, functions, Server Actions, routes, and endpoints that cross owners, with their inputs, outputs, and errors;
 - the roles and accessible names (or test IDs) of the elements the E2E spec drives;
 - the tables, columns, and queries the change adds;
 - the failure paths, and the metric or log line each one emits (`$monitoring`).
 
+Write it to `contract.json` in your scratchpad directory before starting any build agent. The guard reads it there: it lets each build agent write only the files the contract gives its role, and denies every build-agent write when there is no contract. Files you write yourself, such as `package.json`, have the owner `session`.
+
 When a bug fix does fan out, its regression test still comes first: written, run, and failing on the base branch (`$regression-testing`).
 
-**2. Fan out.** Start the subagents in one message, each in the foreground, so they run together and the session waits for all of them. Give each one the contract word for word, the files it owns, and the skill it follows:
+**2. Fan out.** Start the build agents in one message, each in the foreground, so they run together and the session waits for all of them. Give each one its task and the acceptance criteria it covers; the contract is in the scratchpad:
 
 | Agent | Owns | Follows | Model |
 | --- | --- | --- | --- |
-| Implementer | source, migrations, unit, integration, and `httpyac` tests, and the metric and log calls the contract names | this skill | the strongest |
-| E2E | the browser spec with its accessibility checks, and the manual plan | `$e2e-testing` | the strongest |
-| Load | the journey's load scenario | `$load-testing` | a faster one |
-| Monitoring | the monitoring plan, and the alarms and dashboard panels as code | `$monitoring` | a faster one |
+| `ai-fullstack:implementer` | source, migrations, unit, integration, and `httpyac` tests, and the metric and log calls the contract names | this skill | the session's |
+| `ai-fullstack:e2e-writer` | the browser spec with its accessibility checks, and the manual plan | `$e2e-testing` | the session's |
+| `ai-fullstack:load-writer` | the journey's load scenario | `$load-testing` | Sonnet |
+| `ai-fullstack:monitoring-writer` | the monitoring plan, and the alarms and dashboard panels as code | `$monitoring` | Sonnet |
 
-Every subagent:
+The plugin ships them (its `agents/` folder), each with its model, its tools, and its rules, and the guard enforces the rules: no git beyond reading, no package installs, no formatters or fixers, and writes only to the agent's own files. An agent that needs another file or a package says so in its reply: add the file to the contract under that owner (or take it yourself), add the package yourself, and start the agent again. Without the plugin's agents (another runtime, or skills linked without the plugin), use general subagents with these rules in their prompts; nothing enforces them there.
 
-- edits only the files it owns, and puts a change another owner's file needs in its reply instead;
-- never commits, switches branches, stashes, installs a package, or runs a formatter or fixer across the project; a package it needs goes in its reply;
-- follows the contract, and when part of it cannot hold (a name, a route, a shape), stops that part and says why rather than working around it;
-- replies with the files it changed, the commands it ran and their results, and any contract change it needs.
-
-Start at most four subagents at once: more mostly runs into the model's rate limits.
+Start at most four agents at once: more mostly runs into the model's rate limits.
 
 **3. Check against the code** once the implementer is done, in parallel where the checks do not depend on each other. The checks report; the owner fixes:
 
-- **SQL:** every new or changed query against its budget: queries per request, `EXPLAIN`, indexes ([skills/performance.md](skills/performance.md), and [skills/drizzle-orm.md](skills/drizzle-orm.md) for Drizzle). A faster model.
-- **E2E:** the spec runs against the app when it can run locally, and the E2E agent fixes the steps where the code differs from the contract. When the app cannot run here, the spec runs against staging before merge (`$e2e-testing`).
-- **Docs:** the feature doc and the endpoint docs, written from the code as built (Section 7). A faster model.
+- **SQL:** `ai-fullstack:sql-checker`, on every new or changed query against its budget: queries per request, `EXPLAIN`, indexes ([skills/performance.md](skills/performance.md), and [skills/drizzle-orm.md](skills/drizzle-orm.md) for Drizzle). It writes nothing.
+- **E2E:** `ai-fullstack:e2e-writer` again, to run the spec against the app when it can run locally and fix the steps where the code differs from the contract. When the app cannot run here, the spec runs against staging before merge (`$e2e-testing`).
+- **Docs:** `ai-fullstack:docs-writer`, for the feature doc and the endpoint docs from the code as built (Section 7). Give its files the owner `docs-writer` in the contract.
 - **Security,** for a money, auth, or personal-data change: one pass over the diff, starting from the plan's threat model (`$code-review`, Adversarial Threat-Model Pass).
 - **Infrastructure,** for a change to infrastructure code: `infra-review`'s IaC Change Rules.
 

@@ -51,16 +51,48 @@ for (const [folderName, dirs] of byFolderName) {
   if (dirs.length > 1) fail(dirs[0], `shares the folder name "${folderName}" with ${dirs.slice(1).map((dir) => relative(repositoryRoot, dir)).join(", ")}`);
 }
 
+// Every JSON file parses (manifests, the plan schema, profile config).
+for (const file of trackedFiles.filter((file) => file.endsWith(".json"))) {
+  try {
+    JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    fail(file, `is not valid JSON (${error.message})`);
+  }
+}
+
+// Build agents (coding's Parallel Build): each agents/*.md is named after its file and declares its tools and
+// model; the guard's build roles and the plan schema's owners name the same agents.
+const agentFiles = trackedFiles.filter((file) => relative(repositoryRoot, file).startsWith("agents/") && file.endsWith(".md"));
+const agentNames = [];
+for (const file of agentFiles) {
+  const frontmatter = readFileSync(file, "utf8").match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
+  const field = (key) => frontmatter.match(new RegExp(`^${key}: (.+)$`, "m"))?.[1]?.trim();
+  const name = field("name");
+  for (const key of ["name", "description", "tools", "model"]) if (!field(key)) fail(file, `frontmatter has no ${key}`);
+  if (name && name !== basename(file, ".md")) fail(file, `name "${name}" does not match its file`);
+  if (name) agentNames.push(name);
+}
+const guardFile = join(repositoryRoot, "guardrails/guard.sh");
+const guardText = readFileSync(guardFile, "utf8");
+const roles = (variable) => guardText.match(new RegExp(`^${variable}=" ([^"]*) "$`, "m"))?.[1]?.split(" ") ?? [];
+const writerRoles = roles("build_writer_roles");
+const guardRoles = [...writerRoles, ...roles("build_checker_roles")];
+const sameSet = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+if (!sameSet(agentNames, guardRoles)) fail(guardFile, `build roles (${guardRoles.join(", ")}) differ from the agents in agents/ (${agentNames.join(", ")})`);
+const schemaPath = "skills/operations/autopilot-setup/hermes/schemas/plan.json";
+const owners = readJson(schemaPath).properties?.changes?.items?.properties?.owner?.enum ?? [];
+if (!sameSet(owners, ["session", ...writerRoles])) fail(join(repositoryRoot, schemaPath), `owners (${owners.join(", ")}) differ from session plus the guard's writer roles (${writerRoles.join(", ")})`);
+
 // Plugin manifests (Claude Code and Codex): one name and version, the same skill folders, and every skill's
 // parent folder listed. Neither tool finds a skill nested below a listed folder's direct children.
-const readJson = (path) => {
+function readJson(path) {
   try {
     return JSON.parse(readFileSync(join(repositoryRoot, path), "utf8"));
   } catch (error) {
     fail(join(repositoryRoot, path), `is not readable JSON (${error.message})`);
     return {};
   }
-};
+}
 const manifests = { ".claude-plugin/plugin.json": readJson(".claude-plugin/plugin.json"), ".codex-plugin/plugin.json": readJson(".codex-plugin/plugin.json") };
 const [first, ...others] = Object.entries(manifests);
 for (const [path, manifest] of others) {
