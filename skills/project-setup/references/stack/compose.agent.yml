@@ -1,0 +1,31 @@
+# The backing services for one agent run (project-setup, A stack per agent run). scripts/agent/withStack.sh starts
+# them under a name of their own, on free ports on 127.0.0.1, exports each service's `agent.env` label to the run
+# ({5432} becomes the host port mapped to 5432), and removes them, data included, when the run ends.
+# Keep only the services the app uses, at the versions production runs, each with a healthcheck. Nothing here is
+# a secret: the credentials are for a throwaway database that lives as long as one run.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: agent
+      POSTGRES_DB: agent
+    ports: ["127.0.0.1::5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent -d agent"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    labels:
+      agent.env: DATABASE_URL=postgres://agent:agent@127.0.0.1:{5432}/agent
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1::6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    labels:
+      agent.env: REDIS_URL=redis://127.0.0.1:{6379}

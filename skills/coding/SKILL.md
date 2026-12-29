@@ -170,7 +170,7 @@ Start at most four agents at once: more mostly runs into the model's rate limits
 **3. Check against the code** once the implementer is done, in parallel where the checks do not depend on each other. The checks report; the owner fixes:
 
 - **SQL:** `ai-fullstack:sql-checker`, on every new or changed query against its budget: queries per request, `EXPLAIN`, indexes ([skills/performance.md](skills/performance.md), and [skills/drizzle-orm.md](skills/drizzle-orm.md) for Drizzle). It writes nothing.
-- **E2E:** `ai-fullstack:e2e-writer` again, to run the spec against the app when it can run locally and fix the steps where the code differs from the contract. When the app cannot run here, the spec runs against staging before merge (`$e2e-testing`).
+- **E2E:** `ai-fullstack:e2e-writer` again, to run the spec against the app when it can run locally (inside a stack of its own when the project has one, see Section 8) and fix the steps where the code differs from the contract. When the app cannot run here, the spec runs against staging before merge (`$e2e-testing`).
 - **Docs:** `ai-fullstack:docs-writer`, for the feature doc and the endpoint docs from the code as built (Section 7). Give its files the owner `docs-writer` in the contract.
 - **Security,** for a money, auth, or personal-data change: one pass over the diff, starting from the plan's threat model (`$code-review`, Adversarial Threat-Model Pass).
 - **Infrastructure,** for a change to infrastructure code: `infra-review`'s IaC Change Rules.
@@ -218,6 +218,7 @@ Before marking work complete:
 - For every bug fix, add a regression test that reproduces the original failure at the lowest stable layer.
 - **Every new or changed user journey ships with an E2E spec and a load scenario in the same PR.** Load `$e2e-testing` for the automated browser spec (Playwright by default) with its accessibility checks at each page and state, plus the manual plan, and `$load-testing` for the journey's load scenario. Score the journey and tag the tests `@daily` when they make the cut (see `skills/testing/regression-testing/SKILL.md`, Daily And Manual Suites). Neither runs per PR. If one of them does not apply, for example a background job with no page, say why in the PR.
 - When the change touches UI, load [skills/accessibility.md](skills/accessibility.md) for the WCAG rules to build to: labels and names, keyboard and focus, contrast, errors, and motion. The manual audit stays on demand.
+- When the project has `compose.agent.yml` (`$project-setup`, A stack per agent run), run integration and E2E tests inside a stack of your own: `scripts/agent/withStack.sh <name> -- <test command>`. The app under test listens on `$APP_PORT`, and the stack's database starts empty, so the command applies the migrations and seeds it.
 - For HTTP endpoints, add or update `httpyac` tests that exercise success and important error cases.
 - For HTTP endpoint error cases, assert responses contain a clean user-facing message and do not expose internal details.
 - If a test is missing for changed behavior, add or update one when practical.

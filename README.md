@@ -72,6 +72,7 @@ GitHub Actions runs the checks that need no AI agent. Everything an agent does r
 - 📋 **Your board drives it.** A card in Ready that carries a plan (steps or acceptance criteria) is built into a pull request. A card without one gets a plan for you to approve. Trello, Jira, Linear, or any tracker it can connect to.
 - 🧩 **It builds a journey in parallel.** One agent writes the code while others write the browser test, the load test, and the alarms from the same plan; then the queries, the docs, and the security of the change are checked against the code.
 - 💬 **It answers your review.** Comment on its pull request: within about a minute it makes the change and replies in the thread. It listens to its pull requests for reviews, comments, failing CI, and conflicts instead of waiting for the next check.
+- 🧪 **Each run gets its own database.** With Docker, every run that builds starts its own throwaway stack (database, cache, app port), so runs that test at the same time never collide.
 - 🔥 **It watches production.** Every hour: errors grouped by cause, fix PRs, and a rollback proposal for a P1.
 
 ```text
