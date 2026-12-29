@@ -186,5 +186,34 @@ r="$(run_body 'chore: Bump the version' '' 'package.json' 'Proof: not needed')";
 r="$(run_body 'feat: Order list' '' "$code_files" 'Nothing.' warn)"; expect 'warn mode passes and warns' "${r%%$'\n'*}" 0 "$r" '::warning title=PR description::'
 r="$(run_body 'feat: Order list' '' "$code_files" "$(printf '%s' "$good_body" | sed 's/$/\r/')")"; expect 'Windows line endings pass' "${r%%$'\n'*}" 0 "$r" 'carries what'
 
+# prWalkthrough.sh: the changed E2E specs, then a GIF and a line per recorded test in one comment.
+walk="$fixture/walk"
+mkdir -p "$walk/bin"
+printf 'e2e/orders.spec.ts\ntests/e2e/login.test.ts\ne2e/helpers/axe.ts\nsrc/orders.ts\napp/e2e.md\n' > "$walk/changed.txt"
+out="$(bash "$here/prWalkthrough.sh" specs "$walk/changed.txt")"
+total=$((total + 1))
+[ "$out" = "$(printf 'e2e/orders.spec.ts\ntests/e2e/login.test.ts')" ] || { failed=$((failed + 1)); printf 'FAIL walkthrough specs: got\n%s\n' "$out"; }
+# A fake ffmpeg writes its last argument, the GIF.
+printf '#!/usr/bin/env bash\nfor last; do :; done\necho gif > "$last"\n' > "$walk/bin/ffmpeg"
+chmod +x "$walk/bin/ffmpeg"
+: > "$walk/v1.webm"
+printf '%s' '{"suites":[{"title":"orders.spec.ts","file":"e2e/orders.spec.ts","specs":[],"suites":[{"title":"Orders","specs":[
+  {"title":"lists orders newest first","file":"e2e/orders.spec.ts","tests":[{"status":"expected","results":[{"attachments":[{"name":"video","path":"VIDEO"}]}]}]},
+  {"title":"shows the empty state","file":"e2e/orders.spec.ts","tests":[{"status":"unexpected","results":[{"attachments":[]}]}]}]}]}]}' |
+  sed "s#VIDEO#$walk/v1.webm#" > "$walk/report.json"
+r="$(PATH="$walk/bin:$PATH" bash "$here/prWalkthrough.sh" comment "$walk/report.json" "$walk/out" https://example.com/shots 2>&1)"
+code=$?
+c="$(cat "$walk/out/comment.md" 2>/dev/null)"
+expect 'walkthrough counts what it recorded' "$code" 0 "$r" 'Recorded 1 of 2 tests'
+expect 'walkthrough comment is marked' 0 0 "$c" '<!-- pr-walkthrough -->'
+expect 'a passing test with its describe block' 0 0 "$c" '#### ✅ Orders › lists orders newest first'
+expect 'its GIF is shown from the image base' 0 0 "$c" '![Orders › lists orders newest first](https://example.com/shots/walk-1.gif?raw=true)'
+expect 'a failing test without a video' 0 0 "$c" "$(printf '#### ❌ Orders › shows the empty state\n\n`e2e/orders.spec.ts`\n\nNo video was recorded')"
+total=$((total + 1))
+[ -f "$walk/out/walk-1.gif" ] || { failed=$((failed + 1)); echo 'FAIL walkthrough GIF file'; }
+printf '{"suites":[]}' > "$walk/empty.json"
+PATH="$walk/bin:$PATH" bash "$here/prWalkthrough.sh" comment "$walk/empty.json" "$walk/out2" https://example.com/shots > /dev/null
+expect 'no @daily test says so' 0 0 "$(cat "$walk/out2/comment.md")" 'No `@daily` test ran'
+
 printf '%d/%d proof script cases passed\n' "$((total - failed))" "$total"
 [ $failed -eq 0 ]

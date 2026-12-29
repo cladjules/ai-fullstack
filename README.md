@@ -56,7 +56,7 @@ GitHub Actions runs the checks that need no AI agent. Everything an agent does r
 
 | What | Runs on | Without Hermes |
 | --- | --- | --- |
-| Tests and scans on every PR, fail-first proof, before and after screenshots | ⚙️ GitHub Actions | the same |
+| Tests and scans on every PR, fail-first proof, before and after screenshots, recorded walkthroughs | ⚙️ GitHub Actions | the same |
 | Browser and load tests on staging, the dependency audit, the secret sweep, every day | ⚙️ GitHub Actions | the same |
 | Review of each agent PR by models other than the one that built it | 🤖 Hermes | `/ai-fullstack:code-review 42` |
 | Production errors triaged every hour | 🤖 Hermes | `/ai-fullstack:error-triage` |
@@ -83,7 +83,7 @@ It shows every command before running it, and the jobs stay paused until you sta
 
 ### GitHub Actions
 
-`/ai-fullstack:project-setup` scaffolds the workflows: the checks on every PR (tests, code and secret scans, the dependency check, fail-first proof, the PR-body check, before and after screenshots) and the daily run on staging (browser tests with accessibility checks, the load smoke test, the dependency audit, the secret sweep). None of them runs an agent.
+`/ai-fullstack:project-setup` scaffolds the workflows: the checks on every PR (tests, code and secret scans, the dependency check, fail-first proof, the PR-body check, before and after screenshots, a recorded walkthrough of each changed journey) and the daily run on staging (browser tests with accessibility checks, the load smoke test, the dependency audit, the secret sweep). None of them runs an agent.
 
 ## 🧹 The work that gets skipped after the code
 

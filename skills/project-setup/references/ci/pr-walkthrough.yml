@@ -1,0 +1,164 @@
+# PR walkthrough (scaffolded by project-setup into .github/workflows/, with prWalkthrough.sh in scripts/ci/): when a
+# preview deploy succeeds for a pull request that changes E2E specs, run those specs' `@daily` tests against the
+# preview with video on, and show each test as a GIF in one PR comment, updated on every push.
+#
+# - Only `@daily` tests run: they sign in with the fixed test account and never sign up, pay, or make a one-time
+#   change (regression-testing, Daily And Manual Suites), so they are safe on a preview that shares staging's data.
+#   A changed spec with none is proven by the manual suite instead.
+# - Unlike the screenshot job, this one runs the pull request's own code (its specs and its Playwright config). So
+#   the recording job gets only what a test run needs: read access, the daily's test account key, and the preview
+#   bypass, which the project's E2E setup sends to the preview's origin only (e2e-testing). It skips forks.
+# - The publishing job runs no pull request code: it puts the GIFs on the pr-screenshots branch (never merged)
+#   under pr-<number>/<sha>/walkthrough/, and keeps one comment up to date.
+# - It installs the project and a browser, so it takes a few minutes, and only for a preview of a PR that changes
+#   a spec. Not a required check: a PR with no preview or no changed spec never reports it.
+name: PR walkthrough
+
+on:
+  deployment_status:
+
+permissions: {}
+
+concurrency:
+  group: pr-walkthrough-${{ github.event.deployment.sha }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    if: github.event.deployment_status.state == 'success' && !contains(github.event.deployment.environment, 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.specs.outputs.pr }}
+      any: ${{ steps.specs.outputs.any }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.deployment.sha }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.deployment.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The pull request and the specs it changes
+        id: specs
+        run: |
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.state == "open" and .head.repo.full_name == .base.repo.full_name)][0].number // empty')"
+          if [ -z "$pr" ]; then echo "No open pull request from this repository for $SHA"; exit 0; fi
+          # The default branch's copy of the script, as for the screenshots.
+          if ! git show "origin/$DEFAULT_BRANCH:scripts/ci/prWalkthrough.sh" > "$RUNNER_TEMP/prWalkthrough.sh" 2>/dev/null; then
+            echo "::notice::scripts/ci/prWalkthrough.sh is not on $DEFAULT_BRANCH yet, so there is no walkthrough until the PR that adds it merges."
+            exit 0
+          fi
+          git diff --name-only "origin/$DEFAULT_BRANCH...$SHA" > "$RUNNER_TEMP/changed.txt"
+          bash "$RUNNER_TEMP/prWalkthrough.sh" specs "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/specs.txt"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/specs.txt" ]; then echo "any=1" >> "$GITHUB_OUTPUT"; else echo "No changed E2E spec"; fi
+      - uses: actions/setup-node@v5
+        if: steps.specs.outputs.any
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the project, a browser, and ffmpeg
+        if: steps.specs.outputs.any
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+      - name: Record the changed specs' @daily tests against the preview
+        if: steps.specs.outputs.any
+        env:
+          BASE_URL: ${{ github.event.deployment_status.environment_url }}
+          E2E_SUITE: daily
+          E2E_USER_A_KEY: ${{ secrets.E2E_USER_A_KEY }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          config="$(ls playwright.config.ts playwright.config.mts playwright.config.js playwright.config.mjs 2> /dev/null | head -1)"
+          if [ -z "$config" ]; then echo "::notice::No playwright.config at the repository root."; exit 0; fi
+          # The project's config, pointed at the preview with video on, without its local web server or retries.
+          cat > walkthrough.config.ts << EOF
+          import base from "./${config%.*}";
+          export default {
+            ...base,
+            webServer: undefined,
+            retries: 0,
+            outputDir: "walkthrough-results",
+            reporter: [["json", { outputFile: "walkthrough-results/report.json" }]],
+            use: { ...base.use, baseURL: process.env.BASE_URL, video: { mode: "on", size: { width: 1280, height: 720 } } },
+          };
+          EOF
+          mapfile -t specs < "$RUNNER_TEMP/specs.txt"
+          npx playwright test -c walkthrough.config.ts --grep @daily "${specs[@]}" ||
+            echo "::warning::A walkthrough test failed or none matched @daily; the comment shows which."
+      - name: GIFs and the comment
+        if: steps.specs.outputs.any
+        env:
+          IMAGE_BASE: ${{ github.server_url }}/${{ github.repository }}/blob/pr-screenshots/pr-${{ steps.specs.outputs.pr }}/${{ github.event.deployment.sha }}/walkthrough
+        run: |
+          if [ ! -f walkthrough-results/report.json ]; then echo "No Playwright report"; exit 0; fi
+          bash "$RUNNER_TEMP/prWalkthrough.sh" comment walkthrough-results/report.json "$RUNNER_TEMP/walk" "$IMAGE_BASE"
+      - uses: actions/upload-artifact@v4
+        if: steps.specs.outputs.any
+        with:
+          name: walkthrough
+          path: ${{ runner.temp }}/walk
+          retention-days: 7
+          if-no-files-found: ignore
+
+  publish:
+    needs: record
+    if: needs.record.outputs.any
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the pr-screenshots branch
+      pull-requests: write # the comment
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ needs.record.outputs.pr }}
+      SHA: ${{ github.event.deployment.sha }}
+      WALK: ${{ runner.temp }}/walk
+    steps:
+      # The default branch, for git only: no pull request code runs in this job.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: walkthrough
+          path: ${{ runner.temp }}/walk
+      - name: Publish the GIFs on the pr-screenshots branch
+        run: |
+          if ! ls "$WALK"/*.gif > /dev/null 2>&1; then echo "No GIF to publish"; exit 0; fi
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          assets="$RUNNER_TEMP/assets"
+          if git fetch -q origin pr-screenshots; then
+            git worktree add -q -B pr-screenshots "$assets" origin/pr-screenshots
+          else
+            git worktree add -q --detach "$assets"
+            git -C "$assets" checkout -q --orphan pr-screenshots
+            git -C "$assets" rm -rfq .
+          fi
+          mkdir -p "$assets/pr-$PR/$SHA/walkthrough"
+          cp "$WALK"/*.gif "$assets/pr-$PR/$SHA/walkthrough/"
+          git -C "$assets" add "pr-$PR/$SHA/walkthrough"
+          git -C "$assets" commit -qm "Walkthrough for #$PR at ${SHA:0:7}"
+          # Another PR's job may push first: replay on top and try again.
+          for attempt in 1 2 3; do
+            git -C "$assets" push -q origin pr-screenshots && break
+            git -C "$assets" pull -q --rebase origin pr-screenshots
+          done
+      - name: Show them in one PR comment
+        run: |
+          if [ ! -f "$WALK/comment.md" ]; then echo "No comment to post"; exit 0; fi
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.body | startswith("<!-- pr-walkthrough -->")) | .id' | head -1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$WALK/comment.md" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$WALK/comment.md"
+          fi

@@ -31,4 +31,4 @@ jobs:
       - name: Workflows and workflow templates lint
         uses: docker://rhysd/actionlint:1.7.7
         with:
-          args: -color .github/workflows/ci.yml skills/project-setup/references/ci/pr-proof.yml skills/project-setup/references/ci/pr-body.yml .github/workflows/pr-body.yml
+          args: -color .github/workflows/ci.yml skills/project-setup/references/ci/pr-proof.yml skills/project-setup/references/ci/pr-body.yml skills/project-setup/references/ci/pr-walkthrough.yml .github/workflows/pr-body.yml

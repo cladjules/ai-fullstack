@@ -182,7 +182,7 @@ A reviewer should trust what a machine the agent cannot edit produced, not what 
 Kinds, strongest first:
 
 - **CI check:** a test or check that ran in CI on the PR's head commit. Link the run or name the check. A bug fix's new test also shows the fail-first result (see `../../testing/regression-testing/SKILL.md`, Trust The Tests).
-- **CI artifact:** the PR's screenshots comment, or a trace or report from a manual-suite workflow run against staging (see `../../testing/e2e-testing/SKILL.md`, Prove a new or changed spec before merge).
+- **CI artifact:** the PR's screenshots comment, its walkthrough comment (the changed specs' `@daily` tests recorded against the preview), or a trace or report from a manual-suite workflow run against staging (see `../../testing/e2e-testing/SKILL.md`, Prove a new or changed spec before merge).
 - **Agent's word:** what the agent ran or saw itself: local test output, a screenshot it took, a report it wrote. Useful context, not proof.
 - **Check by hand:** nothing above covers it. Say what to look at; this is where the reviewer's time should go.
 
