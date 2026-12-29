@@ -77,7 +77,10 @@ jobs:
           E2E_USER_A_KEY: ${{ secrets.E2E_USER_A_KEY }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
-          config="$(ls playwright.config.ts playwright.config.mts playwright.config.js playwright.config.mjs 2> /dev/null | head -1)"
+          config=""
+          for candidate in playwright.config.ts playwright.config.mts playwright.config.js playwright.config.mjs; do
+            if [ -f "$candidate" ]; then config="$candidate"; break; fi
+          done
           if [ -z "$config" ]; then echo "::notice::No playwright.config at the repository root."; exit 0; fi
           # The project's config, pointed at the preview with video on, without its local web server or retries.
           cat > walkthrough.config.ts << EOF
@@ -121,7 +124,6 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ needs.record.outputs.pr }}
       SHA: ${{ github.event.deployment.sha }}
-      WALK: ${{ runner.temp }}/walk
     steps:
       # The default branch, for git only: no pull request code runs in this job.
       - uses: actions/checkout@v5
@@ -132,8 +134,11 @@ jobs:
           name: walkthrough
           path: ${{ runner.temp }}/walk
       - name: Publish the GIFs on the pr-screenshots branch
+        env:
+          WALK: ${{ runner.temp }}/walk
         run: |
-          if ! ls "$WALK"/*.gif > /dev/null 2>&1; then echo "No GIF to publish"; exit 0; fi
+          set -- "$WALK"/*.gif
+          if [ ! -e "$1" ]; then echo "No GIF to publish"; exit 0; fi
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           assets="$RUNNER_TEMP/assets"
@@ -149,11 +154,13 @@ jobs:
           git -C "$assets" add "pr-$PR/$SHA/walkthrough"
           git -C "$assets" commit -qm "Walkthrough for #$PR at ${SHA:0:7}"
           # Another PR's job may push first: replay on top and try again.
-          for attempt in 1 2 3; do
+          for _ in 1 2 3; do
             git -C "$assets" push -q origin pr-screenshots && break
             git -C "$assets" pull -q --rebase origin pr-screenshots
           done
       - name: Show them in one PR comment
+        env:
+          WALK: ${{ runner.temp }}/walk
         run: |
           if [ ! -f "$WALK/comment.md" ]; then echo "No comment to post"; exit 0; fi
           id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.body | startswith("<!-- pr-walkthrough -->")) | .id' | head -1)"
