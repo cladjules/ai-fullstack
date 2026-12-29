@@ -24,7 +24,7 @@ You manage one project; Claude Code does the work. Each check, you look for what
 ## Each Check
 
 1. **Read the project's stack profile** (`docs/stack.md` in the job's folder): the base branch, the scheduled test workflow, the label on the agent's PRs (`agent` by default), the issue tracker, its board, and which of its columns mean **Ready**, **Plan review**, **Approved**, **Needs info**, and done (the column the row names, or the one called `Done`), and how many Claude Code runs may go at once (`runs:` in the Autopilot row, 3 when it has none). When the job's folder has no `docs/stack.md`, an update has reset the job's folder: report it once, with the commands that point every job back at the project and its messages (autopilot-setup, Update), and stop.
-2. **Your runs** (Parallel Runs): finish each one that ended, report each one past 60 minutes as stuck, and count the ones still going.
+2. **Your runs** (Parallel Runs): finish each one that ended, report each one past 60 minutes as stuck, and count the ones still going. **Your listeners** (Events): start one for each open pull request of yours that has none, and end those whose pull request was merged or closed.
 3. **GitHub**, with `gh` (or a GitHub MCP server, when this profile has one):
    - the scheduled test workflow's latest completed run on the base branch;
    - your open pull requests: whether each has had its review, new comments from the person (top-level or in a review thread, with no marker; see Mark what you write), the review decision, and whether CI fails on the latest commit;
@@ -149,6 +149,27 @@ Up to 3 Claude Code runs go at once for this project (the Limits number), counte
 - **A review takes a slot too,** one for all its reviewers: they run in the background together (Review Run), and the review is merged and posted at the check that finds them all finished.
 - **Error triage** reads production in its own job, then starts its Claude Code run under the same count (Error Triage).
 
+## Events
+
+Between checks, GitHub wakes you for your own pull requests: a review, a comment, a CI run that did not pass, or a conflict is handled within about a minute, not at the next check. Cards, the daily run, and production errors send no events, so they stay on the schedule.
+
+- **Listen to each open pull request of yours** (the `agent` label) that has no live listener (`pgrep -f 'autopilot-listen-<profile>-pr-<N>$'` finds none): start one in the background, like a run, but outside the run limit.
+
+  ```bash
+  nohup sh -c 'gh event listen --resource <pr-url> --follow --timeout 23h \
+    --event com.github.pull_request.review.submitted.v1,com.github.pull_request.comment.created.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.merge_conflict.v1 \
+    --jq "select(.data.conclusion != \"success\") | .type # autopilot-listen-<profile>-pr-<N>" |
+    while read -r _; do hermes -p <profile> cron run autopilot; done' autopilot-listen-<profile>-pr-<N> \
+    < /dev/null > <scratch>/listen-<N>.log 2>&1 &
+  echo $!
+  ```
+
+  Record `listen:<N>` with the start time. The name `autopilot-listen-<profile>-pr-<N>` ends the command line of every process in the listener, `gh` included (in its `--jq` filter, as a comment), so one `pkill -f` ends all of them; killing only the `sh` would leave `gh` waking checks for a day.
+- **An event only wakes a check.** `cron run` queues the job for the scheduler's next tick, so a burst of events wakes one check, and that check reads the current state as always. A green CI suite wakes nothing. A repeated event, or a comment of your own, costs one check that ends `[SILENT]`.
+- **End a listener** when its pull request is merged or closed: `pkill -f 'autopilot-listen-<profile>-pr-<N>$'`, then delete its key. A listener stops by itself after 23 hours, before GitHub ends its subscription at 24; the next check starts a new one. Events are not replayed, so that check reads the pull request once, as it always does.
+- **Paused:** end every listener when you are paused (`pkill -f autopilot-listen-<profile>-pr-`), and start them again when you resume.
+- **A listener that cannot start** (a `gh` older than 2.108, the account's limit on subscriptions, or a host other than github.com): report it once, and rely on the schedule.
+
 ## Review Run
 
 A pull request is reviewed by several models, none of them the one that built it, so it is not graded by its author. The reviewers only read; you merge their findings and post one review.
@@ -189,10 +210,11 @@ Keep it in the job's notepad (`hermes cron notepad <job> set <key> <value>`), ne
 - `seen:findings` (dependency-triage): the findings already triaged, so a daily run acts only on new ones.
 - `errors:last` (error-triage): the end of the last window read; `error:<signature>`: the count and priority last reported, so only a new or rising group is reported again.
 - `ci:<pr>:<sha>`, `daily:<run>`, `plan:<key>:<comment>`, `build:<key>`, `routine:<name>:<date>`, `fix:<signature>`: attempts. On a second attempt at the same key, do not run Claude Code again; report "stuck" with the link, comment the same on a card, and wait for the person.
-- `paused`: when `true`, report nothing and run nothing until the person resumes.
+- `listen:<N>`: when the listener on your pull request #N started (Events).
+- `paused`: when `true`, report nothing and run nothing until the person resumes, and keep no listener.
 
 ## When The Person Asks
 
 - **What is going on:** do a check (Each Check) and summarize everything waiting and every run going, not only what is new, with what you did last and what it cost.
-- **Pause or resume:** set or clear `paused`.
+- **Pause or resume:** set or clear `paused`; pausing ends every listener, and resuming starts them again (Events).
 - **Run something now** ("triage last night's run", "address PR 12", "plan the card about X", "what's breaking in production?"): do it as for the matching row or routine, in a free slot (Parallel Runs); when there is none, say which runs hold them instead of starting another. For production errors, the window is the one the person names, or the last 24 hours.
