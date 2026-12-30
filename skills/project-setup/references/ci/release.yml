@@ -1,0 +1,63 @@
+# Release (scaffolded by project-setup into .github/workflows/ when the stack profile's Release row is
+# release-please): on every merge to the base branch, release-please opens or updates one release PR with the next
+# version, chosen from the Conventional Commits since the last release (fix: a patch, feat: a minor, a breaking
+# change: a major), and the changelog. Nothing is released until a person merges that PR; merging it tags the
+# commit, publishes the GitHub Release, and posts it to the releases channel. Production deploys stay manual.
+#
+# - release-type: `node` bumps package.json and writes CHANGELOG.md; `simple` writes version.txt instead, for a
+#   project without one. Set the base branch under `branches`.
+# - The token: a PR opened with the workflow's own token starts no other workflow, so CI never runs on the release
+#   PR and a ruleset that requires checks cannot let it merge. Store a fine-grained token with contents and pull
+#   requests write on this repository as RELEASE_PLEASE_TOKEN (or a GitHub App's token); without it, the workflow's
+#   own token is used and the release PR needs its checks run another way.
+# - The announcement: RELEASE_WEBHOOK (the Release announcements row's channel), mentions disabled. Without it, the
+#   step does nothing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          release-type: node
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+
+  announce:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    steps:
+      - name: Post the release to the releases channel
+        env:
+          WEBHOOK: ${{ secrets.RELEASE_WEBHOOK }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then echo "No RELEASE_WEBHOOK: nothing to post."; exit 0; fi
+          notes="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body | head -c 1500)"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+          text="$(printf 'Released %s\n%s\n%s' "$TAG" "$notes" "$url")"
+          # content is Discord's field, text is Slack's; each ignores the other. No mentions are allowed.
+          jq -n --arg t "$text" '{content: $t, text: $t, allowed_mentions: {parse: []}}' |
+            curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$WEBHOOK" > /dev/null

@@ -1,0 +1,257 @@
+# PR preview (scaffolded by project-setup into .github/workflows/, with prScreenshotRoutes.sh, prScreenshots.mjs,
+# prWalkthrough.sh, and publishShots.sh in scripts/ci/): when a preview deploy succeeds, show in one PR comment what
+# the PR changed: screenshots of the pages it changes on its preview, at desktop and mobile width, and a recorded
+# walkthrough of the journeys whose E2E specs it changes, one GIF per test.
+#
+# - Screenshots, on every preview of a PR that changes pages, taken on the preview. A preview behind the app's own
+#   basic auth: SCREENSHOT_AFTER_HTTP_BASIC_AUTH ("user:pass"); behind Vercel Deployment Protection:
+#   VERCEL_AUTOMATION_BYPASS_SECRET, both sent to the preview only. The pages:
+#   the routes the PR lists under "## Screenshots" (a dynamic route needs a real example), then the pages its changed
+#   files define, at most 8. They only load pages: no clicks, no sign-in.
+# - The walkthrough: the `@daily` tests of the specs the PR changes, run against the preview with video on, each
+#   turned into a GIF. `@daily` tests use the fixed account and never sign up, pay, or make a one-time change, so
+#   they are safe on a preview that shares staging's data. It installs the project (npm, pnpm, or yarn, from the
+#   lockfile) and a browser, minutes of CI, so it is recorded once per PR, the first time its specs change, and again
+#   only while the PR carries the `walkthrough` label; the comment keeps the last one meanwhile. A recording that
+#   fails still counts as the PR's one (the comment says so), and never costs the screenshots. It needs a
+#   playwright.config at the repository root. A PR that adds a migration gets no walkthrough:
+#   previews don't run migrations, so its journeys would fail on the preview's database; the comment says they are
+#   proven on staging after merge. MIGRATIONS_PATTERN (repository variable, an extended regex) names the migration
+#   folders, by default any `migrations/` or `drizzle/` folder.
+# - Trust: the screenshots are taken and uploaded before any of the PR's code runs, by the default branch's script,
+#   so the PR cannot change them. The walkthrough runs the PR's own code (npm install scripts, its specs, its
+#   Playwright config), so it shows what the PR's tests did, not an independent check, and that code sees
+#   E2E_USER_A_KEY and VERCEL_AUTOMATION_BYPASS_SECRET, as any same-repository PR's workflows already can. The
+#   recording job has read access only and skips forks. The publishing job runs no PR code: publishShots.sh puts the
+#   images on the pr-screenshots branch (never merged) as one commit with no history, keeps each open PR's latest
+#   screenshots and walkthrough, and drops closed PRs' images, so the images in a merged PR's comment break. A PR can
+#   still edit this file, since GitHub runs the deployed commit's copy: review changes to it like code.
+# - Only the PR's latest commit is recorded and published, one publish per PR at a time, so two pushes in a row
+#   never delete each other's images.
+# - GitHub runs deployment_status workflows from the deployed commit's copy of this file, so a PR runs it once its
+#   branch contains the file. Not a required check: a PR with no preview never reports it.
+name: PR preview
+
+on:
+  deployment_status:
+
+permissions: {}
+
+# A new successful preview of the same commit replaces a running recording; other states never cancel one.
+concurrency:
+  group: pr-preview-${{ github.event.deployment_status.state == 'success' && github.event.deployment.sha || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    if: github.event.deployment_status.state == 'success' && !contains(github.event.deployment.environment, 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      pr: ${{ steps.plan.outputs.pr }}
+      any: ${{ steps.plan.outputs.any }}
+      shots: ${{ steps.plan.outputs.shots }}
+      walk: ${{ steps.plan.outputs.walk }}
+      migration: ${{ steps.plan.outputs.migration }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ github.event.deployment.sha }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.deployment.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The pull request, the pages it changes, and its specs
+        id: plan
+        env:
+          MIGRATIONS_PATTERN: ${{ vars.MIGRATIONS_PATTERN }}
+        run: |
+          read -r pr head <<< "$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" --jq '[.[] | select(.state == "open" and .head.repo.full_name == .base.repo.full_name)][0] // empty | "\(.number) \(.head.sha)"')"
+          if [ -z "$pr" ]; then echo "No open pull request from this repository for $SHA"; exit 0; fi
+          if [ "$head" != "$SHA" ]; then echo "$SHA is no longer the head of #$pr; the newer commit's preview records it."; exit 0; fi
+          # The default branch's copies of the scripts: the PR's own copies never run here.
+          mkdir -p "$RUNNER_TEMP/ci" "$RUNNER_TEMP/preview-out"
+          for script in prScreenshotRoutes.sh prScreenshots.mjs prWalkthrough.sh; do
+            if ! git show "origin/$DEFAULT_BRANCH:scripts/ci/$script" > "$RUNNER_TEMP/ci/$script" 2> /dev/null; then
+              echo "::notice::scripts/ci/$script is not on $DEFAULT_BRANCH yet, so there is no preview until the PR that adds it merges."
+              exit 0
+            fi
+          done
+          git diff --name-only "origin/$DEFAULT_BRANCH...$SHA" > "$RUNNER_TEMP/changed.txt"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '.body // ""' > "$RUNNER_TEMP/body.md"
+          bash "$RUNNER_TEMP/ci/prScreenshotRoutes.sh" "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/routes.txt"
+          bash "$RUNNER_TEMP/ci/prWalkthrough.sh" specs "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/specs.txt"
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          shots=""
+          labels=""
+          recorded=""
+          if [ -s "$RUNNER_TEMP/routes.txt" ]; then shots=1; echo "shots=1" >> "$GITHUB_OUTPUT"; fi
+          if [ -s "$RUNNER_TEMP/specs.txt" ]; then
+            labels="$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr" --jq '[.labels[].name] | join(",")')"
+            recorded="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --jq '.[] | select((.body | startswith("<!-- pr-preview -->")) and (.body | contains("<!-- walkthrough-start -->"))) | .id' | head -1)"
+          fi
+          # walk, migration (its comment written), or none, with the reason in the log.
+          plan="$(WALKTHROUGH_LABELS="$labels" WALKTHROUGH_RECORDED="$recorded" bash "$RUNNER_TEMP/ci/prWalkthrough.sh" plan "$RUNNER_TEMP/changed.txt" "$RUNNER_TEMP/specs.txt" "$RUNNER_TEMP/preview-out/walk")"
+          case "$plan" in walk | migration) echo "$plan=1" >> "$GITHUB_OUTPUT" ;; esac
+          if [ -n "$shots" ] || [ "$plan" != none ]; then echo "any=1" >> "$GITHUB_OUTPUT"; else echo "No page or spec changed"; fi
+      - uses: actions/setup-node@v5
+        if: steps.plan.outputs.any
+        with:
+          node-version: 22
+      - name: Screenshots
+        if: steps.plan.outputs.shots
+        env:
+          AFTER_URL: ${{ github.event.deployment_status.environment_url }}
+          AFTER_HTTP_BASIC_AUTH: ${{ secrets.SCREENSHOT_AFTER_HTTP_BASIC_AUTH }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          IMAGE_BASE: ${{ github.server_url }}/${{ github.repository }}/blob/pr-screenshots/pr-${{ steps.plan.outputs.pr }}/${{ github.event.deployment.sha }}
+        run: |
+          # Playwright in its own folder, so nothing from the repository's dependencies runs in this step.
+          mkdir -p "$RUNNER_TEMP/pw"
+          cp "$RUNNER_TEMP/ci/prScreenshots.mjs" "$RUNNER_TEMP/pw/"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y > /dev/null
+          npm install --no-save --no-audit --no-fund playwright@1 > /dev/null
+          npx playwright install --with-deps chromium > /dev/null
+          ROUTES="$(cat "$RUNNER_TEMP/routes.txt")" OUT_DIR="$RUNNER_TEMP/preview-out/shots" node prScreenshots.mjs
+      # Uploaded before any of the PR's code runs, so the PR cannot change them.
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.shots
+        with:
+          name: preview-shots
+          path: ${{ runner.temp }}/preview-out/shots
+          retention-days: 7
+      - name: Install the project, a browser, and ffmpeg for the walkthrough
+        if: steps.plan.outputs.walk
+        continue-on-error: true
+        run: |
+          if [ -f pnpm-lock.yaml ]; then
+            corepack enable && pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then
+            corepack enable && yarn install --frozen-lockfile
+          else
+            npm ci
+          fi
+          npx playwright install --with-deps chromium
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+      - name: Record the changed specs' @daily tests against the preview
+        if: steps.plan.outputs.walk
+        continue-on-error: true
+        env:
+          BASE_URL: ${{ github.event.deployment_status.environment_url }}
+          E2E_SUITE: daily
+          E2E_USER_A_KEY: ${{ secrets.E2E_USER_A_KEY }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          config=""
+          for candidate in playwright.config.ts playwright.config.mts playwright.config.js playwright.config.mjs; do
+            if [ -f "$candidate" ]; then config="$candidate"; break; fi
+          done
+          if [ -z "$config" ]; then echo "::notice::No playwright.config at the repository root."; exit 0; fi
+          # The project's config, pointed at the preview with video on, without its local web server or retries.
+          cat > walkthrough.config.ts << EOF
+          import base from "./${config%.*}";
+          export default {
+            ...base,
+            webServer: undefined,
+            retries: 0,
+            outputDir: "walkthrough-results",
+            reporter: [["json", { outputFile: "walkthrough-results/report.json" }]],
+            use: { ...base.use, baseURL: process.env.BASE_URL, video: { mode: "on", size: { width: 1280, height: 720 } } },
+          };
+          EOF
+          mapfile -t specs < "$RUNNER_TEMP/specs.txt"
+          npx playwright test -c walkthrough.config.ts --grep @daily "${specs[@]}" ||
+            echo "::warning::A walkthrough test failed or none matched @daily; the comment shows which."
+      # With no report (the install or the tests failed), the comment says so, so the next push doesn't record again.
+      - name: The walkthrough's GIFs
+        if: ${{ !cancelled() && steps.plan.outputs.walk }}
+        env:
+          IMAGE_BASE: ${{ github.server_url }}/${{ github.repository }}/blob/pr-screenshots/pr-${{ steps.plan.outputs.pr }}/walkthrough
+        run: bash "$RUNNER_TEMP/ci/prWalkthrough.sh" comment walkthrough-results/report.json "$RUNNER_TEMP/preview-out/walk" "$IMAGE_BASE"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && (steps.plan.outputs.walk || steps.plan.outputs.migration) }}
+        with:
+          name: preview-walk
+          path: ${{ runner.temp }}/preview-out/walk
+          retention-days: 7
+
+  publish:
+    needs: record
+    if: needs.record.outputs.any
+    # One publish per PR at a time: a newer commit's waits, and an older one still waiting is dropped.
+    concurrency:
+      group: pr-preview-publish-${{ needs.record.outputs.pr }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the pr-screenshots branch
+      pull-requests: write # the comment
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ needs.record.outputs.pr }}
+      SHA: ${{ github.event.deployment.sha }}
+    steps:
+      - name: Still the pull request's latest commit
+        id: head
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha)"
+          if [ "$head" = "$SHA" ]; then echo "current=1" >> "$GITHUB_OUTPUT"; else echo "A newer commit ($head) is on #$PR; its preview publishes instead."; fi
+      # The default branch, for git and its scripts only: no pull request code runs in this job.
+      - uses: actions/checkout@v5
+        if: steps.head.outputs.current
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/download-artifact@v4
+        if: steps.head.outputs.current && needs.record.outputs.shots
+        with:
+          name: preview-shots
+          path: ${{ runner.temp }}/preview/shots
+      - uses: actions/download-artifact@v4
+        if: steps.head.outputs.current && (needs.record.outputs.walk || needs.record.outputs.migration)
+        with:
+          name: preview-walk
+          path: ${{ runner.temp }}/preview/walk
+      - name: Publish the images on the pr-screenshots branch
+        if: steps.head.outputs.current
+        env:
+          PREVIEW: ${{ runner.temp }}/preview
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -d "$PREVIEW/walk" ]; then
+            bash scripts/ci/publishShots.sh "$PR" "$SHA" "$PREVIEW/shots" "$PREVIEW/walk"
+          else
+            bash scripts/ci/publishShots.sh "$PR" "$SHA" "$PREVIEW/shots"
+          fi
+      - name: Show them in one PR comment
+        if: steps.head.outputs.current
+        env:
+          PREVIEW: ${{ runner.temp }}/preview
+        run: |
+          # The PR's comment: this run's screenshots, and its walkthrough, or the last one recorded.
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select((.body | startswith("<!-- pr-preview -->")) or (.body | startswith("<!-- pr-screenshots -->"))) | .id' | head -1)"
+          previous=""
+          if [ -n "$id" ]; then previous="$(gh api "repos/$GITHUB_REPOSITORY/issues/comments/$id" --jq .body)"; fi
+          {
+            echo "<!-- pr-preview -->"
+            if [ -f "$PREVIEW/shots/comment.md" ]; then grep -v '^<!-- pr-screenshots -->$' "$PREVIEW/shots/comment.md"; fi
+            echo
+            if [ -f "$PREVIEW/walk/comment.md" ]; then
+              cat "$PREVIEW/walk/comment.md"
+            else
+              printf '%s\n' "$previous" | sed -n '/^<!-- walkthrough-start -->$/,/^<!-- walkthrough-end -->$/p'
+            fi
+          } > "$RUNNER_TEMP/comment.md"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$RUNNER_TEMP/comment.md" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md"
+          fi

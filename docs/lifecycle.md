@@ -17,7 +17,7 @@ Every skill reads the project's stack profile (`docs/stack.md`) first. `project-
 | | `coding` (accessibility reference) | WCAG rules applied while building UI |
 | **Pull request open** | `pull-requests` | PR title and body |
 | | `code-review` | Findings P0 to P3, three passes for risky changes |
-| | CI (per PR) | Unit, integration and API tests, the test-trust checks (fail-first on fixes, weakened-test flag), secret scan, code scan, dependency check. No E2E suite: a new or changed spec is run against staging before merge (the manual suite). Before and after screenshots of the pages a PR changes, at desktop and mobile width, in one PR comment |
+| | CI (per PR) | Unit, integration and API tests, the test-trust checks (fail-first on fixes, weakened-test flag), secret scan, code scan, dependency check, the PR-body check (the Proof table, the metric decision, `Introduced by:` on fixes, the agent footer). No E2E suite: a new or changed spec is run against staging before merge (the manual suite). Screenshots of the pages a PR changes, at desktop and mobile width, in one PR comment |
 | **Merge** | `release` | Version, release notes, tag |
 | **Deploy** | `deploy-rollback` | Deploy plan, verification, rollback decision |
 | | `monitoring` (alerting, telemetry) | Test-fire the new alarms, confirm the new signals |

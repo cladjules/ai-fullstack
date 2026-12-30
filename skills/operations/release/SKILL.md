@@ -46,7 +46,7 @@ The stack profile's Release announcements row says where and how; announce nowhe
 ## Trigger And Cadence
 
 - **When:** on a merge to the release branch, or on demand for a hotfix.
-- **Setup as code:** a release workflow tags the commit, assembles notes from Conventional Commits, and publishes the release, with a required green-CI check before it tags. Manual tagging is the fallback, not the process.
+- **Setup as code:** a release workflow assembles notes from Conventional Commits, tags the commit, and publishes the release, with a required green-CI check before it tags. `project-setup` scaffolds `release-please` from its `references/ci/release.yml`: every merge updates one release PR, and merging that PR releases. Manual tagging is the fallback, not the process.
 - **Runs on:** the merge, then hands off to `deploy-rollback` for the rollout.
 - **Keep current:** if release notes are consistently rewritten by hand, fix the commit conventions that feed them (see `pull-requests`) rather than the notes.
 

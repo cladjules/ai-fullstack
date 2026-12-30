@@ -47,7 +47,7 @@
       <circle cx="64" cy="238" r="4.5" fill="#60A5FA"/>
       <text x="76" y="243">Fix PRs: the test</text><text x="76" y="261">must fail first</text>
       <circle cx="64" cy="290" r="4.5" fill="#60A5FA"/>
-      <text x="76" y="295">Before and after</text><text x="76" y="313">screenshots</text>
+      <text x="76" y="295">Preview</text><text x="76" y="313">screenshots</text>
       <circle cx="64" cy="342" r="4.5" fill="#A78BFA"/>
       <text x="76" y="347">Review by</text><text x="76" y="365">other models</text>
 

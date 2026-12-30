@@ -1,0 +1,258 @@
+{
+  "title": "Card plan",
+  "description": "A card's plan, and for a change to a user journey its contract (the coding skill, Parallel Build). The autopilot's planning run fills it, with whichever agent plans, and the build works from it. Strict for every agent's structured output: every field is required, a field that does not apply is an empty list or null, and the rule that a journey plan carries its contract is checked after the run (autopilot-loop, Planning).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "goal",
+    "journey",
+    "threatModel",
+    "acceptanceCriteria",
+    "changes",
+    "interfaces",
+    "e2eTargets",
+    "data",
+    "failurePaths",
+    "tests",
+    "risks",
+    "questions",
+    "splitInto"
+  ],
+  "properties": {
+    "goal": {
+      "type": "string",
+      "description": "What the card achieves, in one or two sentences."
+    },
+    "journey": {
+      "type": "boolean",
+      "description": "True when the card adds or changes a user journey. The plan then carries the full contract."
+    },
+    "threatModel": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "For money, authentication or authorization, personal data, or a schema: what is at risk, who could attack it, the rules that must hold, and a test for each. Null when none of these apply."
+    },
+    "acceptanceCriteria": {
+      "type": "array",
+      "description": "Numbered criteria, each one a test. Empty only when the card is not a journey change.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^AC[0-9]+$"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every file to create or change, with the part of the build that owns it (the coding skill, Parallel Build).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "owner",
+          "change"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^[^*?]+$",
+            "description": "A path from the repository root, with no glob; a folder ends with / and covers every file under it. List the folder for files a tool names, such as migrations."
+          },
+          "owner": {
+            "type": "string",
+            "enum": [
+              "session",
+              "implementer",
+              "e2e-writer",
+              "load-writer",
+              "monitoring-writer",
+              "docs-writer"
+            ],
+            "description": "session for what the session that starts the agents writes itself, such as package.json."
+          },
+          "change": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "interfaces": {
+      "type": "array",
+      "description": "The names and shapes that cross owners: routes, endpoints, Server Actions, functions, types, events, jobs. Empty only when the card is not a journey change.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "input",
+          "output",
+          "errors"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "route",
+              "endpoint",
+              "server-action",
+              "function",
+              "type",
+              "event",
+              "job"
+            ]
+          },
+          "input": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "e2eTargets": {
+      "type": "array",
+      "description": "The elements the E2E spec drives, by role and accessible name (or test ID). Empty only when the card is not a journey change.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "page",
+          "role",
+          "name"
+        ],
+        "properties": {
+          "page": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tables",
+        "queries"
+      ],
+      "properties": {
+        "tables": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tables and columns added or changed."
+        },
+        "queries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Queries added or changed, and the request or job that runs each."
+        }
+      }
+    },
+    "failurePaths": {
+      "type": "array",
+      "description": "Each way the change can fail in production, and the metric or log line it emits. Empty only when the card is not a journey change.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "signal",
+          "name"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "signal": {
+            "type": "string",
+            "enum": [
+              "metric",
+              "log"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "integration",
+        "e2e",
+        "load"
+      ],
+      "description": "What proves it at each layer, or why a layer does not apply.",
+      "properties": {
+        "unit": {
+          "type": "string"
+        },
+        "integration": {
+          "type": "string"
+        },
+        "e2e": {
+          "type": "string"
+        },
+        "load": {
+          "type": "string"
+        }
+      }
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "What could go wrong; empty when nothing stands out."
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Only questions that block the plan; empty when there are none."
+    },
+    "splitInto": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The smaller cards, one pull request each, when the card needs more than one."
+    }
+  }
+}

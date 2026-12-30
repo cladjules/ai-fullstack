@@ -1,0 +1,32 @@
+# PR body (scaffolded by project-setup): a step, not a workflow. Paste it as the last step of the project's per-PR
+# check job (the one that already runs lint and tests when a PR opens and on every push), so the check costs seconds
+# there instead of a billed minute of its own on every push; it runs even after a failed step, so a description
+# problem never hides the other checks. pr-body.yml runs the same check only when a description is edited, the one
+# event that job does not hear. Both fetch the default branch's scripts/ci/prBody.sh, so a change to the script in
+# a pull request does not apply to its own check (its own copy only until the script is on the default branch). A
+# change to the workflow itself still would, since pull_request runs the PR's workflow: review those like code.
+#
+# The job needs pull-requests: read (to list the PR's files); the tests-changed steps' pull-requests: write includes
+# it. PR_BODY_CHECK (repository variable): warn (the default) reports, enforce fails the job; then pr-body.yml runs
+# the job again once an edited description passes, so fixing the description turns it green. Keep the step's name:
+# it is how pr-body.yml finds it.
+
+- name: The description carries its proof, its metric decision, and its footer
+  if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+  env:
+    GH_TOKEN: ${{ github.token }}
+    PR_NUMBER: ${{ github.event.pull_request.number }}
+    PR_BODY_CHECK: ${{ vars.PR_BODY_CHECK || 'warn' }}
+    DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    SCRIPT: scripts/ci/prBody.sh
+  run: |
+    gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$SCRIPT?ref=$DEFAULT_BRANCH" > "$RUNNER_TEMP/prBody.sh" 2> /dev/null ||
+      cp "$SCRIPT" "$RUNNER_TEMP/prBody.sh"
+    # Read live, not from the event: a re-run (pr-body.yml, in enforce mode) replays the event as it was.
+    pr="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json title,body,labels,files)"
+    PR_TITLE="$(jq -r .title <<< "$pr")"
+    PR_BODY="$(jq -r '.body // ""' <<< "$pr")"
+    PR_LABELS="$(jq -r '[.labels[].name] | join(",")' <<< "$pr")"
+    CHANGED_FILES="$(jq -r '.files[].path' <<< "$pr")"
+    export PR_TITLE PR_BODY PR_LABELS CHANGED_FILES
+    bash "$RUNNER_TEMP/prBody.sh"

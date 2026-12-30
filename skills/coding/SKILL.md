@@ -141,10 +141,10 @@ A change to a user journey ships code, tests, an E2E spec, a load scenario, alar
 
 **When:** the change adds or changes a user journey, or needs at least three of an E2E spec, a load scenario, monitoring and alarms, a migration with new queries, and docs. A bug fix, a small change, or a runtime without subagents stays one session, in the order of Sections 6 to 8: there, starting agents costs more than it saves.
 
-**1. Write the contract.** It lets the agents work apart without guessing at each other, so it goes in the plan (Section 4) before anything is built:
+**1. Write the contract** as JSON that follows the [plan schema](../operations/autopilot-setup/hermes/schemas/plan.json), in the plan (Section 4) before anything is built. It lets the agents work apart without guessing at each other:
 
 - the acceptance criteria, numbered, each one a test;
-- the files to create or change, each with its owner (step 2);
+- the files to create or change, each with its owner (step 2's `implementer`, `e2e-writer`, `load-writer`, or `monitoring-writer`, `docs-writer` for step 3's docs check, or `session` for what the session writes itself), with no globs; a folder ending in `/` covers the files a tool names, such as migrations;
 - the types, functions, Server Actions, routes, and endpoints that cross owners, with their inputs, outputs, and errors;
 - the roles and accessible names (or test IDs) of the elements the E2E spec drives;
 - the tables, columns, and queries the change adds;

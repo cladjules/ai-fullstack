@@ -104,6 +104,7 @@ Report per window, for each agent and model, what shipped first:
 - Misses the self-check caught before review, by kind, counted apart from confirmed misses.
 - Review precision (findings fixed against findings rejected) and escapes.
 - Model cost per merged PR.
+- Auto-merge rules (the autopilot's `would-merge:<rule>` labels): for each rule, the pull requests marked in the window, how many the person merged with no commit after the mark, changed before merging, or closed, and the bugs traced to them (`Introduced by:`). A rule is ready to turn on after at least 20 marked pull requests over two weeks, 95% or more merged unchanged, and no bug; one bug traced to a pull request a rule marked sends that rule back to shadow. Propose either as a change to the stack profile's Auto-merge row, like any project-rule change.
 - Parallel against single-session builds (the footer's Build): cost per merged PR, review rounds, shipped bugs, and build time (card approved to pull request opened), so `coding`'s Parallel Build keeps proving it pays.
 - The trend against the previous window.
 

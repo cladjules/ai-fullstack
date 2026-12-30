@@ -7,8 +7,7 @@
       "monitor_script": null,
       "monitor_url": null,
       "skills": [
-        "autopilot-loop",
-        "claude-code"
+        "autopilot-loop"
       ],
       "skill": "autopilot-loop",
       "prompt": "Autopilot check for this project. Follow the autopilot-loop skill: find what needs attention through your connections, act only on what is new since the last check, and respond with exactly [SILENT] when there is nothing to report.",
@@ -21,8 +20,7 @@
       "schedule": "0 6 * * *",
       "timezone": "UTC",
       "skills": [
-        "autopilot-loop",
-        "claude-code"
+        "autopilot-loop"
       ],
       "skill": "autopilot-loop",
       "prompt": "Routine daily-checks for this project. Follow the autopilot-loop skill, Routines.",
@@ -34,8 +32,7 @@
       "schedule": "0 7 * * *",
       "timezone": "UTC",
       "skills": [
-        "autopilot-loop",
-        "claude-code"
+        "autopilot-loop"
       ],
       "skill": "autopilot-loop",
       "prompt": "Routine dependency-triage for this project. Follow the autopilot-loop skill, Routines. Respond with exactly [SILENT] when there is nothing new.",
@@ -47,8 +44,7 @@
       "schedule": "0 8 * * 1",
       "timezone": "UTC",
       "skills": [
-        "autopilot-loop",
-        "claude-code"
+        "autopilot-loop"
       ],
       "skill": "autopilot-loop",
       "prompt": "Routine review-eval for this project. Follow the autopilot-loop skill, Routines.",
@@ -60,8 +56,7 @@
       "schedule": "0 9 1 * *",
       "timezone": "UTC",
       "skills": [
-        "autopilot-loop",
-        "claude-code"
+        "autopilot-loop"
       ],
       "skill": "autopilot-loop",
       "prompt": "Routine maintenance for this project. Follow the autopilot-loop skill, Routines.",
@@ -73,8 +68,7 @@
       "schedule": "10 * * * *",
       "timezone": "UTC",
       "skills": [
-        "autopilot-loop",
-        "claude-code"
+        "autopilot-loop"
       ],
       "skill": "autopilot-loop",
       "prompt": "Routine error-triage for this project. Follow the autopilot-loop skill, Error Triage. Respond with exactly [SILENT] when nothing is new and every source was read.",
