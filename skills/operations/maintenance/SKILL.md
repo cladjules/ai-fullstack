@@ -136,7 +136,6 @@ The pass also confirms the other skills' recurring work has not slipped. It repo
 | Outdated packages | `npm outdated` (or the ecosystem's equivalent): majors behind, and anything Dependabot skipped | `dependency-triage` |
 | Alarms | Alarms that never fire or fire constantly; paging routes that still reach a person | `monitoring`'s alerting reference |
 | Secrets | Rotation due | `coding`'s secrets reference |
-| PR screenshots | Folders on the `pr-screenshots` branch for PRs closed more than 90 days ago: remove them in one commit on that branch, which is never merged | `project-setup`'s PR screenshots job |
 | Restores | A restore drill within the last quarter | `infra-review` |
 | Project audit | A full audit within the last quarter, and accepted audit findings expiring in the next 30 days | `project-audit` |
 | Cost | Spend against budget, paid-API credits left | `project-setup` (cost tracking) |

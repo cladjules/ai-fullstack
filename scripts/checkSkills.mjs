@@ -51,16 +51,25 @@ for (const [folderName, dirs] of byFolderName) {
   if (dirs.length > 1) fail(dirs[0], `shares the folder name "${folderName}" with ${dirs.slice(1).map((dir) => relative(repositoryRoot, dir)).join(", ")}`);
 }
 
+// Every JSON file parses (manifests, the plan schema, profile config).
+for (const file of trackedFiles.filter((file) => file.endsWith(".json"))) {
+  try {
+    JSON.parse(readFileSync(file, "utf8"));
+  } catch (error) {
+    fail(file, `is not valid JSON (${error.message})`);
+  }
+}
+
 // Plugin manifests (Claude Code and Codex): one name and version, the same skill folders, and every skill's
 // parent folder listed. Neither tool finds a skill nested below a listed folder's direct children.
-const readJson = (path) => {
+function readJson(path) {
   try {
     return JSON.parse(readFileSync(join(repositoryRoot, path), "utf8"));
   } catch (error) {
     fail(join(repositoryRoot, path), `is not readable JSON (${error.message})`);
     return {};
   }
-};
+}
 const manifests = { ".claude-plugin/plugin.json": readJson(".claude-plugin/plugin.json"), ".codex-plugin/plugin.json": readJson(".codex-plugin/plugin.json") };
 const [first, ...others] = Object.entries(manifests);
 for (const [path, manifest] of others) {

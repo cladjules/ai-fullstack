@@ -129,7 +129,9 @@ check ask "$main" "$main" 'git switch --discard-changes feat'
 check ask "$main" "$main" 'git switch -C feat'
 check ask "$main" "$main" 'git branch -D feat'
 check ask "$main" "$main" 'git branch -m old new'
-check ask "$main" "$main" 'git tag v1'
+check allow "$main" "$main" 'git tag v1'
+check allow "$main" "$main" 'git tag -d v1'
+check allow "$main" "$main" 'git tag -a v1.2.0 -m release'
 check ask "$main" "$main" 'git stash'
 check ask "$main" "$main" 'git config user.name x'
 check ask "$main" "$main" 'git remote add up https://example.com/x.git'
@@ -170,9 +172,9 @@ check ask "$repo_root" "$repo_root" 'rm -rf $HOME/x'
 check ask "$repo_root" "$repo_root" 'rm -rf "$(pwd)/x"'
 check ask "$repo_root" "$repo_root" 'rm -rf /tmp/{x,/etc}'
 check ask "$repo_root" "$repo_root" 'rm -rf ~root/x'
-check ask "$repo_root" "$repo_root" 'rm -rf /tmp'
-check ask "$repo_root" "$repo_root" 'rm -rf /tmp/'
-check ask "$repo_root" "$repo_root" 'rm -rf /tmp/../etc'
+check deny "$repo_root" "$repo_root" 'rm -rf /tmp'
+check deny "$repo_root" "$repo_root" 'rm -rf /tmp/'
+check deny "$repo_root" "$repo_root" 'rm -rf /tmp/../etc'
 check ask "$repo_root" "$repo_root" 'cd ~ && rm -rf x'
 check ask "$repo_root" "$repo_root" 'cd .. && rm -rf x'
 check ask "$HOME" "$repo_root" '(cd /tmp) ; rm -rf y'
@@ -182,7 +184,87 @@ check ask "$repo_root" "$repo_root" 'echo $(rm -rf ~/x)'
 check ask "$repo_root" "$repo_root" 'sleep 1 & rm -rf ~/x'
 check ask "$HOME" "$HOME" 'rm -rf foo'
 check ask / / 'rm -rf foo'
-check ask "$proj" "$proj" 'rm -rf homelink/'
+check deny "$proj" "$proj" 'rm -rf homelink/'
+
+# The blocklist: targets that are never worth a prompt are denied outright instead of asked about.
+# Everything on it resolves through symlinks, globs directly inside it, and $HOME written as a variable.
+check deny "$repo_root" "$repo_root" 'rm -rf ~'
+check deny "$repo_root" "$repo_root" 'rm -rf ~/'
+check deny "$repo_root" "$repo_root" 'rm -rf $HOME'
+check deny "$repo_root" "$repo_root" 'rm -rf ${HOME}'
+check deny "$repo_root" "$repo_root" 'rm -rf ~/*'
+check deny "$repo_root" "$repo_root" 'rm -rf /tmp/*'
+check deny "$repo_root" "$repo_root" 'bash -c "rm -rf /"'
+check ask "$repo_root" "$repo_root" 'bash -c "rm -rf ~/Documents"'
+check ask "$repo_root" "$repo_root" "sh -c 'rm -rf ~/Documents'"
+check ask "$repo_root" "$repo_root" 'bash -lc "cd ~ && rm -rf Documents"'
+check ask "$repo_root" "$repo_root" 'bash -x -c "rm -rf ~/Documents/x"'
+# A cd inside the string does not outlive it.
+# From a folder two below $HOME, so ../../.ssh is the real one wherever the repository is checked out.
+check deny "$HOME/x/y" "$repo_root" 'bash -c "cd /tmp/a/b"; rm -rf ../../.ssh'
+check deny "$HOME/x/y" "$repo_root" 'bash -c "cd /tmp/a/b"; cat ../../.ssh/id_rsa'
+check ask "$repo_root" "$repo_root" 'bash -c "cd packages/app && npm test"; rm -rf ../dist'
+check allow "$repo_root" "$repo_root" 'bash -c "cd /tmp && rm -rf x"; rm -rf dist'
+check deny "$repo_root" "$repo_root" 'rm -rf /tmp/.*'
+check deny "$repo_root" "$repo_root" 'rm -rf ~/.SSH'
+# A glob that stands for only some of a folder blocked as a whole is ordinary cleanup.
+check allow "$repo_root" "$repo_root" 'rm -rf /tmp/playwright-*'
+check allow "$repo_root" "$repo_root" 'mv /tmp/build-*.zip dist/'
+# Copying out of a system folder only reads it; out of a secrets folder it is a read of a key.
+check allow "$repo_root" "$repo_root" 'cp /etc/hosts /tmp/hosts'
+check deny "$repo_root" "$repo_root" 'cp ~/.ssh/id_ed25519 /tmp/k'
+# ln, install, and truncate write too.
+check deny "$repo_root" "$repo_root" 'ln -sf x ~/.ssh/x'
+check deny "$repo_root" "$repo_root" 'install -m 600 key ~/.ssh/'
+check deny "$repo_root" "$repo_root" 'truncate -s 0 ~/.ssh/id_ed25519'
+check ask "$repo_root" "$repo_root" 'truncate -s 0 ~/notes.md'
+check ask "$repo_root" "$repo_root" 'ln -s x ~/bin/x'
+check allow "$repo_root" "$repo_root" 'ln -sf ../shared node_modules/shared'
+check deny "$repo_root" "$repo_root" 'install -t /usr/local/bin /tmp/evil'
+check deny "$repo_root" "$repo_root" 'ln --target-directory=/etc /tmp/x'
+check ask "$repo_root" "$repo_root" 'ln -s -t ~/.local/bin /tmp/x'
+check allow "$repo_root" "$repo_root" 'install -t dist/bin build/tool'
+check deny "$repo_root" "$repo_root" 'rm -rf /'
+check deny "$repo_root" "$repo_root" 'rm -rf /*'
+check deny "$repo_root" "$repo_root" 'rm -rf /Users'
+check deny "$repo_root" "$repo_root" 'rm -rf /var'
+check deny "$repo_root" "$repo_root" 'rm -rf ~/.ssh'
+check deny "$repo_root" "$repo_root" 'rm -f ~/.ssh/known_hosts'
+check deny "$repo_root" "$repo_root" 'rm -rf ~/.aws ~/.gnupg'
+check deny "$repo_root" "$repo_root" 'rm -rf ~/.config/gh'
+check deny "$repo_root" "$repo_root" 'rm -rf /etc/hosts'
+check deny "$repo_root" "$repo_root" 'rm -rf /usr/local/bin/node'
+check deny "$repo_root" "$repo_root" 'sudo rm -rf /etc/paths'
+check deny "$repo_root" "$repo_root" 'if true; then rm -rf ~; fi'
+check deny "$repo_root" "$repo_root" 'echo $(rm -rf ~/.ssh)'
+check deny "$repo_root" "$repo_root" 'cd ~ && rm -rf .ssh'
+check deny "$repo_root" "$repo_root" 'mv ~ /tmp/home-backup'
+check deny "$repo_root" "$repo_root" 'cp key.pub ~/.ssh/authorized_keys'
+check deny "$repo_root" "$repo_root" 'cp ~/.ssh/id_ed25519 /tmp/x'
+check deny "$repo_root" "$repo_root" 'echo x >> ~/.ssh/authorized_keys'
+# A path that merely sits inside the home folder is still an ordinary ask, not a block.
+check ask "$repo_root" "$repo_root" 'rm -rf ~/Documents/old'
+check ask "$repo_root" "$repo_root" 'rm -rf ~/Desktop'
+check ask "$repo_root" "$repo_root" 'echo x > ~/.zshrc'
+
+# The agents' own working folders are temp folders: housekeeping there never asks.
+check allow "$repo_root" "$repo_root" 'rm -rf ~/.claude/plans/old-plan.md'
+check allow "$repo_root" "$repo_root" 'rm -rf ~/.claude/todos/session.json'
+# Not the shell snapshots: Claude Code sources them before every command, so a write there runs unchecked.
+check ask "$repo_root" "$repo_root" 'rm -rf ~/.claude/shell-snapshots/snapshot-zsh-1.sh'
+check ask "$repo_root" "$repo_root" 'echo "rm -rf ~/x" >> ~/.claude/shell-snapshots/snapshot-zsh-1.sh'
+check ask "$repo_root" "$repo_root" 'cp evil.sh ~/.claude/shell-snapshots/snapshot-zsh-1.sh'
+check allow "$repo_root" "$repo_root" 'rm -rf ~/.codex/sessions/old ~/.codex/log/codex-tui.log'
+check ask "$repo_root" "$repo_root" 'rm -rf ~/.claude/settings.json'
+check ask "$repo_root" "$repo_root" 'rm -rf ~/.codex/config.toml'
+
+# A redirection inside $(...) keeps its closing paren in the raw token: the target is /dev/null, not
+# "/dev/null)", and an unresolvable path is what the guard asks about.
+check allow "$repo_root" "$repo_root" 'until [ -n "$(grep -E done /tmp/run.log 2>/dev/null)" ]; do sleep 5; done'
+check allow "$repo_root" "$repo_root" 'x=$(cat /tmp/a.txt 2>/dev/null)'
+check allow "$repo_root" "$repo_root" 'echo "$(ls /tmp 2>/dev/null | head -1)"'
+check allow "$repo_root" "$repo_root" 'test -n "$(git status --short 2>/dev/null)" && echo dirty'
+check ask "$repo_root" "$repo_root" 'echo "$(ls 2>~/err.log)"'
 
 # curl and wget.
 check allow "$repo_root" "$repo_root" 'curl -s https://example.com'
@@ -265,7 +347,7 @@ check ask "$repo_root" "$repo_root" "cat <<EOF > ~/notes.md
 text
 EOF"
 check allow "$repo_root" "$repo_root" 'npm test 2>&1 | tee test.log'
-check ask "$repo_root" "$repo_root" 'echo 127.0.0.1 x | tee -a /etc/hosts'
+check deny "$repo_root" "$repo_root" 'echo 127.0.0.1 x | tee -a /etc/hosts'
 check ask "$repo_root" "$repo_root" 'jq . a.json > /tmp/x && mv /tmp/x ~/.claude/settings.json'
 
 # find -delete / -exec rm.
@@ -315,8 +397,46 @@ check deny "$feat" "$feat" 'bash -c "git push origin main"'
 check deny "$feat" "$feat" "sh -lc 'git push origin main'"
 check deny "$feat" "$feat" 'eval "git push origin main"'
 check deny "$feat" "$feat" 'echo "$(git push origin main)"'
-check ask "$feat" "$feat" 'bash -c "git worktree add ../x"'
-check ask "$main" "$main" 'echo x > "/etc/x; y"'
+check ask "$feat" "$feat" 'bash -c "git worktree add ~/wt"'
+# A worktree inside the project or a temp folder only adds a checkout (a run's own worktree); elsewhere, and
+# removing or pruning worktrees, still asks.
+check allow "$feat" "$feat" 'git worktree add -b autopilot/card-1 /tmp/autopilot-card-1 origin/main'
+check allow "$feat" "$feat" 'git worktree add --detach .claude/worktrees/review-12'
+check allow "$feat" "$feat" 'git worktree list'
+check ask "$feat" "$feat" 'git worktree add -b x ~/elsewhere'
+check allow "$feat" "$feat" 'git worktree remove /tmp/autopilot-card-1'
+check ask "$feat" "$feat" 'git worktree remove --force /tmp/autopilot-card-1'
+check ask "$feat" "$feat" 'git worktree remove -f /tmp/autopilot-card-1'
+check ask "$feat" "$feat" 'git worktree remove ~/elsewhere'
+check ask "$feat" "$feat" 'git worktree prune'
+# -B resets an existing branch, main included, like branch -f; the path of `git -C dir` is relative to dir.
+check ask "$feat" "$feat" 'git worktree add -B main /tmp/wt origin/feat'
+check ask "$feat" "$feat" 'git worktree add /tmp/wt -B main'
+check ask "$feat" "$feat" 'git worktree add -f /tmp/wt feat'
+check ask "$feat" "$feat" 'git -C ~ worktree add wt'
+# Tags: creating one passes; pushing one, in any spelling but a bare name, asks.
+check ask "$feat" "$feat" 'git push origin refs/tags/v1.2.0'
+check ask "$feat" "$feat" 'git push origin tag v1.2.0'
+check ask "$feat" "$feat" 'git push --follow-tags origin feat'
+check ask "$feat" "$feat" 'git push origin feat:refs/tags/v1'
+check allow "$feat" "$feat" 'git push origin feat'
+# Publishing, merging, deploying, and destroying need a person, whatever the agent.
+for c in 'gh pr merge 5 --squash' 'gh pr review 5 --approve' 'gh pr review 5 -r -b no' 'gh release create v1' \
+  'gh release delete v1' 'gh repo edit --visibility public' 'gh secret set TOKEN' 'gh workflow run deploy.yml' \
+  'git clean -fdx' 'git -C sub clean -fd' 'git gc --prune=now' 'npm uninstall react' 'sudo ls' \
+  'vercel --prod' 'npx vercel promote x' 'vercel env pull .env.x' 'terraform apply' 'npx cdk deploy' \
+  'terraform -chdir=infra apply -auto-approve' 'vercel deploy --target=production' 'vercel alias set a b' \
+  'pnpm cdk deploy' 'npx aws-cdk deploy' 'npm rm x' 'env -i gh pr merge 1' 'nice -n 5 terraform apply' \
+  'xargs gh pr merge' 'sudo sh -c "npm test"' 'GH_CONFIG_DIR=/tmp/gh gh pr merge 1' 'PATH=/usr/bin:$PATH gh pr merge 1' \
+  'FOO=/x/y vercel --prod' 'npm exec vercel -- --prod' 'npm x vercel --prod'; do
+  check ask "$feat" "$feat" "$c"
+done
+for c in 'gh pr review 5 --comment -b ok' 'gh pr view 5' 'gh release view v1' 'gh release download v1' \
+  'gh secret list' 'vercel ls' 'vercel env ls' 'terraform plan' 'npm test' 'pnpm exec vitest' 'npx playwright test' \
+  'bash -c "npm test"' 'bash -lc "cd /tmp && rm -rf x"'; do
+  check allow "$feat" "$feat" "$c"
+done
+check deny "$main" "$main" 'echo x > "/etc/x; y"'
 # $TMPDIR, and a variable set once from mktemp in the same command, are temp paths. A reassigned TMPDIR, a second
 # assignment, a relative mktemp template, and a path that climbs out still ask.
 export TMPDIR="${TMPDIR:-/tmp/}"
@@ -365,6 +485,8 @@ check_path allow "$repo_root" "$repo_root" "$repo_root/guardrails/new.sh"
 check_path allow "$repo_root" "$repo_root" /private/tmp/claude-502/scratch/notes.md
 check_path ask "$repo_root" "$repo_root" "$HOME/.zshrc"
 check_path ask "$repo_root" "$repo_root" "$repo_root/.git/config"
+check_path deny "$repo_root" "$repo_root" "$HOME/.ssh/authorized_keys"
+check_path deny "$repo_root" "$repo_root" /etc/hosts
 # Claude Code's worktrees live under .claude/worktrees; a bracketed route folder there is an ordinary write.
 check_path allow "$repo_root" "$repo_root" "$repo_root/.claude/worktrees/wt/app/products/[slug]/page.tsx"
 check_path allow "$repo_root" "$repo_root" "$repo_root/.claude/worktrees/wt/app/[...all]/route.ts"
@@ -438,6 +560,40 @@ check_read deny "$repo_root/.env"
 check_read deny "$repo_root/apps/web/.env.production.local"
 check_read deny "$repo_root/.envrc"
 check_read allow "$repo_root/.env.example"
+# Secrets folders: their files are keys and tokens, read through no tool and no shell reader.
+check_read deny "$HOME/.ssh/id_ed25519"
+check_read deny "$HOME/.aws/credentials"
+check_read deny "$HOME/.config/gh/hosts.yml"
+check_read allow "$HOME/.config/git/config"
+check_read deny "$HOME/.gnupg/private-keys-v1.d/x.key"
+check_read deny "$HOME/Library/Keychains/login.keychain-db"
+check_read deny "$HOME/.SSH/id_ed25519"
+check_read allow "$HOME/.ssh/id_ed25519.pub"
+# A symlink to a key is the key.
+ln -s "$HOME/.ssh/id_ed25519" "$fixture/key-link"
+check_read deny "$fixture/key-link"
+check deny "$repo_root" "$repo_root" "cat $fixture/key-link"
+ln -s "$HOME/.ssh/id_ed25519" "$fixture/innocent.pub"
+check_read deny "$fixture/innocent.pub"
+check deny "$repo_root" "$repo_root" 'find -L ~/.ssh -type f -exec cat {} +'
+check allow "$repo_root" "$repo_root" 'tar czf x.tgz --exclude=.env .'
+check allow "$repo_root" "$repo_root" 'tar czf x.tgz --exclude .env .'
+check allow "$repo_root" "$repo_root" 'zip -r x.zip . -x .env'
+check deny "$repo_root" "$repo_root" 'tar czf x.tgz .env'
+for c in 'cat ~/.ssh/id_ed25519' 'head -5 ~/.aws/credentials' 'grep token ~/.config/gh/hosts.yml' 'cat $HOME/.ssh/config' \
+  'base64 ~/.ssh/id_rsa' 'cat < ~/.ssh/id_rsa' 'grep -r PRIVATE ~/.ssh' 'less ~/.gnupg/private-keys-v1.d/x.key'; do
+  check deny "$repo_root" "$repo_root" "$c"
+done
+for c in 'cat ~admin/.ssh/id_rsa' 'cat ~/.SSH/id_rsa' 'tar czf /tmp/x.tgz ~/.ssh' 'zip -r /tmp/x.zip ~/.aws' \
+  'dd if=~/.ssh/id_rsa of=/tmp/k' 'find ~/.ssh -type f -exec cat {} +' 'gzip -c ~/.ssh/id_rsa' \
+  "python3 -c \"print(open('$HOME/.ssh/id_rsa').read())\""; do
+  check deny "$repo_root" "$repo_root" "$c"
+done
+for c in 'ls ~/.ssh' 'ssh-add -l' 'cat ~/.sshrc' 'cat ~/.config/git/config' 'grep -rn ssh src' 'cat ~/.ssh/id_ed25519.pub' \
+  'gh ssh-key add ~/.ssh/id_ed25519.pub' 'scp -i ~/.ssh/deploy_key build.tgz host:/srv' 'find ~/.ssh -name "*.pub"' \
+  'rsync -e "ssh -i ~/.ssh/k" -a dist/ host:/srv'; do
+  check allow "$repo_root" "$repo_root" "$c"
+done
 check_read allow "$repo_root/src/env.ts"
 # settings.snippet.json's Read deny rules cover each secret env file and no example.
 snippet_decision() { # prints deny when a Read(**/...) deny rule of the snippet matches the file name $1
@@ -525,6 +681,14 @@ hermes_npm='{"tool_name":"terminal","tool_input":{"command":"npm test"},"cwd":"/
 claude_npm='{"tool_name":"Bash","tool_input":{"command":"npm test"},"cwd":"/tmp"}'
 check_adapter block "$(printf '%s' "$hermes_npm" | bash "$broken/adapters/hermes/hook.sh" | hermes_action)" 'Hermes with a failing guard blocks'
 check_adapter deny "$(printf '%s' "$claude_npm" | bash "$broken/adapters/claude/hook.sh" | claude_action)" 'Claude with a failing guard denies'
+
+# An unattended Hermes run (GUARD_ASK=deny) blocks what would otherwise go to the person.
+force_push="$(jq -cn --arg w "$feat" '{command:"git push --force origin feat",workdir:$w}')"
+check_adapter approve "$(hermes_decision terminal "$force_push" "$feat")" 'Hermes asks a person by default'
+check_adapter block "$(GUARD_ASK=deny hermes_decision terminal "$force_push" "$feat")" 'Hermes unattended blocks an ask'
+check_adapter block "$(GUARD_ASK=DENY hermes_decision terminal "$force_push" "$feat")" 'Hermes unattended, any case, blocks an ask'
+hermes_merge="$(jq -cn --arg w "$feat" '{command:"gh pr merge 5 --squash",workdir:$w}')"
+check_adapter block "$(GUARD_ASK=deny hermes_decision terminal "$hermes_merge" "$feat")" 'Hermes unattended blocks a merge'
 
 printf '%d/%d guard cases passed\n' "$((total - failed))" "$total"
 [ $failed -eq 0 ]

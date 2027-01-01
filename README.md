@@ -56,7 +56,7 @@ GitHub Actions runs the checks that need no AI agent. Everything an agent does r
 
 | What | Runs on | Without Hermes |
 | --- | --- | --- |
-| Tests and scans on every PR, fail-first proof, before and after screenshots | ⚙️ GitHub Actions | the same |
+| Tests and scans on every PR, fail-first proof, screenshots, recorded walkthroughs | ⚙️ GitHub Actions | the same |
 | Browser and load tests on staging, the dependency audit, the secret sweep, every day | ⚙️ GitHub Actions | the same |
 | Review of each agent PR by models other than the one that built it | 🤖 Hermes | `/ai-fullstack:code-review 42` |
 | Production errors triaged every hour | 🤖 Hermes | `/ai-fullstack:error-triage` |
@@ -67,22 +67,23 @@ GitHub Actions runs the checks that need no AI agent. Everything an agent does r
 
 ### Hermes autopilot
 
-[Hermes Agent](https://github.com/NousResearch/hermes-agent) is an open-source, always-on agent runtime from Nous Research. ai-fullstack ships a ready-made Hermes profile: install it once per project and it runs the loop for you. Hermes keeps the schedule and talks to you; Claude Code does the work, with these skills and the guard.
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) is an open-source, always-on agent runtime from Nous Research. ai-fullstack ships a ready-made Hermes profile: install it once per project and it runs the loop for you. Hermes keeps the schedule and talks to you; the coding agent you name does the work (Claude Code, Codex, Hermes's own model, or another), with these skills and the guard. No model is fixed.
 
 - 📋 **Your board drives it.** A card in Ready that carries a plan (steps or acceptance criteria) is built into a pull request. A card without one gets a plan for you to approve. Trello, Jira, Linear, or any tracker it can connect to.
 - 🧩 **It builds a journey in parallel.** One agent writes the code while others write the browser test, the load test, and the alarms from the same plan; then the queries, the docs, and the security of the change are checked against the code.
-- 💬 **It answers your review.** Comment on its pull request: it makes the change and replies in the thread.
+- 💬 **It answers your review.** Comment on its pull request: within about a minute it makes the change and replies in the thread. It listens to its pull requests for reviews, comments, failing CI, and conflicts instead of waiting for the next check.
+- 🧺 **Small PRs in one batch.** Docs-only, tests-only, and patch-dependency PRs are first only marked, while the eval checks you'd have merged them unchanged; once a rule has earned it, they come as one daily "merge all?" list you run. Nothing merges by itself.
 - 🔥 **It watches production.** Every hour: errors grouped by cause, fix PRs, and a rollback proposal for a P1.
 
 ```text
 /ai-fullstack:autopilot-setup
 ```
 
-It shows every command before running it, and the jobs stay paused until you start them. **Needs:** Hermes 1.0 or later, `gh` and Claude Code (or Codex) signed in, `npm run guardrails:link`, and a connection to your board. **Cost:** about 96 checks a day, most ending with nothing to do; you can slow it down.
+It shows every command before running it, and the jobs stay paused until you start them. **Needs:** Hermes 1.0 or later, `gh` and the coding agent you name signed in (nothing extra when Hermes's own model builds), `npm run guardrails:link`, and a connection to your board. **Cost:** about 96 checks a day, most ending with nothing to do; you can slow it down.
 
 ### GitHub Actions
 
-`/ai-fullstack:project-setup` scaffolds the workflows: the checks on every PR (tests, code and secret scans, the dependency check, fail-first proof, before and after screenshots) and the daily run on staging (browser tests with accessibility checks, the load smoke test, the dependency audit, the secret sweep). None of them runs an agent.
+`/ai-fullstack:project-setup` scaffolds the workflows: the checks on every PR (tests, code and secret scans, the dependency check, fail-first proof, the PR-body check, screenshots and a recorded walkthrough of each changed journey from the preview) and the daily run on staging (browser tests with accessibility checks, the load smoke test, the dependency audit, the secret sweep). None of them runs an agent.
 
 ## 🧹 The work that gets skipped after the code
 
@@ -257,8 +258,9 @@ In Codex, use `$` and the skill name: `$code-review 42`. Or just say it ("review
 A hook checks every command before it runs, in Claude Code, Codex, and Hermes:
 
 - 🔒 `main` and `develop` are protected: no commits, merges, or pushes on them.
+- 💣 `/`, system folders, the home folder, `~/.ssh`, and `~/.aws` are blocked outright, not asked about, and reading the files in `~/.ssh` and `~/.aws` is denied.
 - ⚠️ Git commands that can lose work (force pushes, deleting branches, `reset --hard`) ask first.
-- 📁 Writing or deleting files outside the project and temp folders asks first.
+- 📁 Writing or deleting files outside the project, the temp folders, and the agents' own folders asks first.
 - 🙈 `.env` files are never read; programs can load them without the agent seeing the values.
 - 🌐 `gh api` writes and `curl` uploads ask first.
 

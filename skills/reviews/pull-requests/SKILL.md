@@ -150,7 +150,7 @@ Default body:
 - ...
 ```
 
-Leave Proof out only when nothing changes behavior (docs, comments, formatting), and say so in the Summary.
+Leave Proof out only when nothing changes behavior (docs, comments, formatting, a version bump), and say so in the Summary with a line `Proof: not needed - <reason>`, which the PR-body check reads.
 
 **Monitoring** records the metric decision every behavior change makes (`monitoring`, Every Pull Request): `new metric <name>, panel and alert added (alarm, about $<n> a month; or log line)`, `adds <operation or attribute> to <existing metric>`, or `none: <reason>` (no new failure path, or the metric that already covers it, named). A new or changed metric names its dashboard panel and its alert, and a new alarm its monthly cost (`monitoring`, Alarm Cost). With a PR template that has no Monitoring section, add one, as for Proof. Leave it out only when Proof is left out.
 
@@ -159,12 +159,14 @@ Leave Proof out only when nothing changes behavior (docs, comments, formatting),
 Add sections only when useful:
 
 - `## Context` for ticket or background information.
-- `## Screenshots` for any change to what a page shows: list each page it changes, one per line, with a real example for a dynamic route (`- /products/blue-mug the new product page`). The project's PR screenshots job (`project-setup`) takes them before and after, at desktop and mobile width, from the preview, and shows them in one PR comment; they count as proof (CI artifact). Screenshots the agent took itself are its word. A screenshot is a simulated state, not an E2E test: a state the job can't reach, because it needs sign-in, a click, data the preview's database doesn't have yet (a migration previews don't run), or a modal or a reveal, gets a preview page in the same PR: a route that exists only outside production (behind the project's dev-tools flag, a 404 in production, never indexed) and renders the real component with fixed example props, with no sign-in and no database read, one route or query value per state. List those routes like any page. "The job can't reach it" is never the answer on its own: build the preview page, or say why the component can't render from props alone.
+- `## Screenshots` for any change to what a page shows: list each page it changes, one per line, with a real example for a dynamic route (`- /products/blue-mug the new product page`). The project's PR preview workflow (`project-setup`) takes them from the preview, at desktop and mobile width, and shows them in one PR comment; they count as proof (CI artifact). Screenshots the agent took itself are its word. A screenshot is a simulated state, not an E2E test: a state the job can't reach, because it needs sign-in, a click, data the preview's database doesn't have yet (a migration previews don't run), or a modal or a reveal, gets a preview page in the same PR: a route that exists only outside production (behind the project's dev-tools flag, a 404 in production, never indexed) and renders the real component with fixed example props, with no sign-in and no database read, one route or query value per state. List those routes like any page. "The job can't reach it" is never the answer on its own: build the preview page, or say why the component can't render from props alone.
 - `## Tests` when the change adds or changes a user journey: the E2E spec (with its accessibility checks) and the load scenario added, whether they are tagged `@daily`, or the reason one does not apply.
 - `## Notes` for migration, deployment, risk, or follow-up details.
 - `## Self-check` when an agent checked the diff against the recurring misses (see Self-Check Against Recurring Misses).
 
 Never claim tests were run if they were not. If not run, write `Not run (reason).`
+
+Where the project runs the PR-body check (`project-setup`, Proof and test trust), a change to behavior without its Proof table or Monitoring decision, a fix without its `Introduced by:` line, or an agent PR without its footer shows on the PR as a warning, or fails once the project enforces it.
 
 ## Proof
 
@@ -180,7 +182,7 @@ A reviewer should trust what a machine the agent cannot edit produced, not what 
 Kinds, strongest first:
 
 - **CI check:** a test or check that ran in CI on the PR's head commit. Link the run or name the check. A bug fix's new test also shows the fail-first result (see `../../testing/regression-testing/SKILL.md`, Trust The Tests).
-- **CI artifact:** the PR's screenshots comment, or a trace or report from a manual-suite workflow run against staging (see `../../testing/e2e-testing/SKILL.md`, Prove a new or changed spec before merge).
+- **CI artifact:** the PR's preview comment (its screenshots, and its walkthrough: the changed specs' `@daily` tests recorded against the preview), or a trace or report from a manual-suite workflow run against staging (see `../../testing/e2e-testing/SKILL.md`, Prove a new or changed spec before merge).
 - **Agent's word:** what the agent ran or saw itself: local test output, a screenshot it took, a report it wrote. Useful context, not proof.
 - **Check by hand:** nothing above covers it. Say what to look at; this is where the reviewer's time should go.
 

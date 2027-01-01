@@ -8,11 +8,17 @@
 #  - Creating and switching branches passes (`git switch [-c]`, `git checkout [-b] <branch>`, `git branch foo`).
 #    git writes that can lose work or change shared refs/config ask: deleting, renaming or force-moving a
 #    branch, discarding working-tree changes (`checkout -- <path>`, `switch --discard-changes`,
-#    `restore <path>`, `reset --hard`), `git tag v1`, `git config k v`, `git stash`, `git remote add`,
-#    `git worktree add`, `git fetch origin main:main`, `git submodule add/deinit/foreach`, ...
+#    `restore <path>`, `reset --hard`), `git config k v`, `git stash`, `git remote add`,
+#    `git worktree add`/`remove` outside the allowed folders (inside them, such as a run's own worktree, they
+#    pass, but -B and --force ask), `git fetch origin main:main`, `git submodule add/deinit/foreach`, `git clean`,
+#    `gc`, `prune`, ... Creating and deleting local tags passes; pushing a tag asks (except by its bare name).
+#  - Publishing, merging, and deploying ask: sudo, `gh pr merge`, approving reviews, releases, repository settings,
+#    secrets, workflow runs, uninstalls, production Vercel commands, and terraform/cdk/sam deploys.
 #  - Files may be deleted, moved or written inside the allowed folders: the project folder, /tmp,
-#    /private/tmp (Claude's temp folders live there), $TMPDIR, and any GUARD_EXTRA_ROOTS (colon-separated,
-#    set by the agent adapter). This covers rm/rmdir/unlink, `git rm/mv`, mv, cp's destination, `> file`
+#    /private/tmp (Claude's temp folders live there), $TMPDIR, the agents' working folders (~/.claude/projects,
+#    plans, todos, ~/.codex/sessions, log), and any GUARD_EXTRA_ROOTS (colon-separated, set by the agent adapter).
+#    Denied outright: /, system folders, $HOME itself, and the secrets folders (~/.ssh, ~/.aws, ~/.gnupg,
+#    ~/.config/gh, Keychains), whose files can't be read either. This covers rm/rmdir/unlink, `git rm/mv`, mv, cp's destination, `> file`
 #    redirections, tee, find -delete / -exec rm, `git clone`/`git init` targets, and (with --path) the agent's
 #    own file-writing tools. Anything else asks: other paths, the project folder itself (find may start there
 #    only with a -name/-path filter) or its .git, dot-globs (a path component that starts with "." and
@@ -230,6 +236,12 @@ split_words() {
 
 # Resolves path $1 against directory $2 into an absolute path with no "." or ".." segments (lexically).
 absolute_path() {
+  set_absolute_path "$1" "$2"
+  printf '%s' "$abs_path"
+}
+
+# absolute_path without a subshell, for checks that run on every argument: sets $abs_path.
+set_absolute_path() {
   local p="$1" seg
   case "$p" in
     '~') p="$HOME" ;;
@@ -248,7 +260,7 @@ absolute_path() {
       *) parts+=("$seg") ;;
     esac
   done
-  if [ ${#parts[@]} -gt 0 ]; then printf '/%s' "${parts[@]}"; else printf '/'; fi
+  if [ ${#parts[@]} -gt 0 ]; then printf -v abs_path '/%s' "${parts[@]}"; else abs_path=/; fi
 }
 
 # Resolves symlinked directories on the way to the absolute, normalized path $1. rm removes a symlink
@@ -273,7 +285,8 @@ physical_path() {
   printf '%s' "${p:-/}"
 }
 
-# The allowed folders, resolved once. A folder that is / or contains $HOME is dropped.
+# The allowed folders, resolved once. A folder that is / or contains $HOME is dropped. ~/.claude/shell-snapshots
+# is not one: Claude Code sources its files before every command, so a write there would run unchecked.
 roots_ready=0
 init_allowed_roots() {
   [ $roots_ready = 1 ] && return
@@ -283,7 +296,8 @@ init_allowed_roots() {
   local -a candidates extra
   home_dir="$(physical_path "$HOME" 1)"
   IFS=: read -ra extra <<< "${GUARD_EXTRA_ROOTS:-}"
-  candidates=(/tmp /private/tmp "${TMPDIR:-}" "$project" "${extra[@]}")
+  candidates=(/tmp /private/tmp "${TMPDIR:-}" "$project" "$home_dir/.claude/projects"
+    "$home_dir/.claude/plans" "$home_dir/.claude/todos" "$home_dir/.codex/sessions" "$home_dir/.codex/log" "${extra[@]}")
   for d in "${candidates[@]}"; do
     [ -n "$d" ] || continue
     d="$(physical_path "$(absolute_path "$d" "$cwd")" 1)"
@@ -388,6 +402,103 @@ path_allowed() {
   return 1
 }
 
+# The blocklist, resolved once. blocked_trees are off limits with everything inside them; blocked_exact are
+# off limits only as a whole, so a file inside one (~/Library/Caches/x) is still an ordinary path.
+blocked_ready=0
+init_blocked() {
+  [ $blocked_ready = 1 ] && return
+  blocked_ready=1
+  local home_dir
+  home_dir="$(physical_path "$HOME" 1)"
+  blocked_trees=("$home_dir/.ssh" "$home_dir/.aws" "$home_dir/.gnupg" "$home_dir/.config/gh"
+    "$home_dir/Library/Keychains" /etc /private/etc /usr /bin /sbin /lib /opt /System)
+  blocked_exact=(/ "$home_dir" /Users /home /private /tmp /private/tmp /var /private/var /Library /Applications)
+}
+
+blocked_reason="is on the guardrails blocklist (/, a system folder, \$HOME itself, ~/.ssh, ~/.aws, ~/.gnupg, ~/.config/gh, or a Keychains folder), so it is not something to approve. Name a path inside the project folder or a temp folder instead."
+
+# True when path word $1 is on the blocklist: deleting or writing it is never what was meant, so it is denied
+# rather than asked. $2 = tree checks only the folders that are off limits with their contents, for a
+# destination that is written into rather than destroyed (`mv notes.md ~/Documents` moves a file into the
+# folder; `cp key.pub ~/.ssh/authorized_keys` still plants a file among the secrets). Unresolvable paths and
+# dot-globs are not blocked here: path_allowed already asks about them.
+path_blocked() {
+  local a="$1" mode="${2:-all}" base="${base_dir:-$eff_dir}" p parent b t rest follow=0
+  a="${a//\$\{HOME\}/$HOME}"
+  a="${a//\$HOME/$HOME}"
+  case "$a" in *'$'* | *'`'* | *'{'* | '~'[!/]*) return 1 ;; esac
+  case "$a" in /* | '~' | '~/'*) ;; *) [ -n "$base" ] || return 1 ;; esac
+  p="$(absolute_path "$a" "$base")"
+  init_blocked
+  # A glob standing for everything directly inside a blocked folder: `rm -rf ~/*`, `rm -rf /*`.
+  parent="${p%/*}"
+  [ -n "$parent" ] || parent=/
+  b="${p##*/}"
+  # Folder names compare without case: macOS file systems ignore it, so ~/.SSH is ~/.ssh.
+  shopt -s nocasematch
+  case "$b" in
+    *[\*\?\[]*)
+      # In a folder blocked only as a whole (/tmp), only a glob standing for everything in it (`*`, `.*`, `*.*`)
+      # counts; `rm -rf /tmp/playwright-*` is ordinary cleanup.
+      rest="${b//\[*\]/}"
+      rest="${rest//[\*\?.]/}"
+      if [ "$mode" = all ] && [ -z "$rest" ]; then
+        for t in "${blocked_exact[@]}"; do case "$parent" in "$t") shopt -u nocasematch; return 0 ;; esac; done
+      fi
+      for t in "${blocked_trees[@]}"; do case "$parent/" in "$t"/*) shopt -u nocasematch; return 0 ;; esac; done ;;
+  esac
+  shopt -u nocasematch
+  case "$a" in */ | . | .. | */. | */..) follow=1 ;; esac
+  [ "$mode" = root ] && follow=1
+  p="$(physical_path "$p" $follow)" || return 1
+  shopt -s nocasematch
+  if [ "$mode" != tree ]; then
+    for t in "${blocked_exact[@]}"; do case "$p" in "$t") shopt -u nocasematch; return 0 ;; esac; done
+  fi
+  for t in "${blocked_trees[@]}"; do case "$p/" in "$t"/*) shopt -u nocasematch; return 0 ;; esac; done
+  shopt -u nocasematch
+  return 1
+}
+
+# ln and install write their last path (a link, a copy), and truncate writes every path it names: denied in a
+# folder that is off limits with its contents, asked outside the allowed folders. ln's targets are only named.
+write_into_check() {
+  local a opts=1 skip=0 target="" want_target=0 prog="${w##*/}"
+  local -a paths
+  paths=()
+  for a in "${words[@]:1}"; do
+    if [ $want_target = 1 ]; then want_target=0; target="$a"; continue; fi
+    if [ $skip = 1 ]; then skip=0; continue; fi
+    if [ $opts = 1 ]; then
+      case "$prog:$a" in
+        *:--) opts=0; continue ;;
+        ln:-t | install:-t | ln:--target-directory | install:--target-directory) want_target=1; continue ;;
+        ln:--target-directory=* | install:--target-directory=*) target="${a#*=}"; continue ;;
+        ln:-t?* | install:-t?*) target="${a#-t}"; continue ;;
+        truncate:-s | truncate:-r | truncate:--size | truncate:--reference | install:-m | install:-o | install:-g | install:-S | install:--mode | install:--owner | install:--group | install:--suffix | ln:-S | ln:--suffix) skip=1; continue ;;
+        *:-*) continue ;;
+      esac
+    fi
+    paths+=("$a")
+  done
+  # With -t, every path is a source and the folder it names is written into.
+  if [ -n "$target" ]; then
+    paths=("$target")
+  else
+    [ ${#paths[@]} -ge 1 ] || return
+    [ "$prog" = truncate ] || paths=("${paths[$((${#paths[@]} - 1))]}")
+  fi
+  for a in "${paths[@]}"; do
+    path_blocked "$a" tree && { decide deny "$prog of $a is blocked: it $blocked_reason"; return; }
+  done
+  for a in "${paths[@]}"; do
+    if ! path_allowed "$a"; then
+      decide ask "$prog writing files $outside_reason: $a"
+      return
+    fi
+  done
+}
+
 # Asks unless every path rm, rmdir or unlink names is allowed.
 rm_check() {
   split_words "$1"
@@ -412,6 +523,10 @@ rm_check() {
       case "$a" in --) opts=0; continue ;; -*) continue ;; esac
     fi
     a="${a%\)}"
+    if path_blocked "$a"; then
+      decide deny "rm of $a is blocked: it $blocked_reason"
+      return
+    fi
     if ! path_allowed "$a"; then
       decide ask "rm $outside_reason: $a"
       return
@@ -427,7 +542,7 @@ move_copy_check() {
   local w="${words[0]#\\}" a opts=1
   local -a paths
   paths=()
-  case "$w" in mv | cp | */mv | */cp) ;; *) return ;; esac
+  case "$w" in mv | cp | */mv | */cp) ;; ln | install | truncate | */ln | */install | */truncate) write_into_check; return ;; *) return ;; esac
   for a in "${words[@]:1}"; do
     if [ $opts = 1 ]; then
       case "$a" in --) opts=0; continue ;; -*) continue ;; esac
@@ -435,6 +550,20 @@ move_copy_check() {
     paths+=("$a")
   done
   [ ${#paths[@]} -ge 2 ] || return
+  local last=$((${#paths[@]} - 1)) j
+  for ((j = 0; j <= last; j++)); do
+    a="${paths[$j]}"
+    # The last path is the destination, written into; mv destroys its sources, cp reads them, and copying
+    # one out of a secrets folder is how a key leaves it.
+    if [ $j = $last ]; then
+      path_blocked "$a" tree && { decide deny "${w##*/} of $a is blocked: it $blocked_reason"; return; }
+    elif [ "${w##*/}" = cp ]; then
+      # A copy reads its sources: copying out of a system folder is fine, out of a secrets folder it is a read.
+      secret_path "$a" && { decide deny "$secret_reason"; return; }
+    else
+      path_blocked "$a" && { decide deny "${w##*/} of $a is blocked: it $blocked_reason"; return; }
+    fi
+  done
   case "${w##*/}" in cp) paths=("${paths[$((${#paths[@]} - 1))]}") ;; esac
   for a in "${paths[@]}"; do
     if ! path_allowed "$a"; then
@@ -460,8 +589,15 @@ redirect_check() {
     esac
     i=$((i + 1))
     target="${target//\"/}"
-    unmask "${target//\'/}"
+    target="${target//\'/}"
+    # A ")" closing a subshell or $(...) is not part of the target: `$(cmd 2>/dev/null)` writes to /dev/null.
+    # A quoted ")" is still masked here, so it stays.
+    while [ "${target%)}" != "$target" ]; do target="${target%)}"; done
+    unmask "$target"
     target="$um"
+    case "$target" in /dev/* | '&'* | '') ;; *)
+      path_blocked "$target" tree && { decide deny "Writing to $target is blocked: it $blocked_reason"; return; } ;;
+    esac
     if ! write_target_ok "$target"; then
       decide ask "Writing to a file $outside_reason: $target"
       return
@@ -471,6 +607,10 @@ redirect_check() {
   [ "${words[0]}" = tee ] || return
   for a in "${words[@]:1}"; do
     case "$a" in -*) continue ;; esac
+    if path_blocked "$a" tree; then
+      decide deny "tee writing to $a is blocked: it $blocked_reason"
+      return
+    fi
     if ! write_target_ok "$a"; then
       decide ask "tee writing to a file $outside_reason: $a"
       return
@@ -809,7 +949,7 @@ push_check() {
         return ;;
       --delete) delete=1 ;;
       --force | --force-with-lease* | --force-if-includes) force=1 ;;
-      --tags) tags=1 ;;
+      --tags | --follow-tags) tags=1 ;;
       --push-option | --repo | --receive-pack | --exec) skip=1 ;;
       --*) ;;
       -*)
@@ -834,6 +974,7 @@ push_check() {
     fi
   fi
   for r in "${refspecs[@]}"; do
+    case "$r" in tag | refs/tags/* | +refs/tags/* | *:refs/tags/*) tags=1 ;; esac
     case "$r" in +*) force=1; r="${r#+}" ;; esac
     case "$r" in
       *:*) src="${r%%:*}"; dst="${r#*:}"; [ -n "$src" ] || delete=1 ;;
@@ -855,7 +996,7 @@ push_check() {
   done
   [ $delete = 1 ] && decide ask "git push that deletes a remote branch needs your approval (guardrails)."
   [ $force = 1 ] && decide ask "A force push rewrites the remote branch's history and needs your approval (guardrails)."
-  [ $tags = 1 ] && decide ask "git push --tags publishes tags and needs your approval (guardrails)."
+  [ $tags = 1 ] && decide ask "Pushing tags publishes them (a tag can start a release or a deploy) and needs your approval (guardrails)."
 }
 
 # First non-flag argument (the subcommand of stash/remote/worktree/reflog/config/submodule).
@@ -962,38 +1103,122 @@ fetch_writes() {
   return 1
 }
 
-tag_writes() {
-  local listing=0 positional=0 a
-  for a in "${args[@]}"; do
+# True when the parsed git segment is a write the permission lists allow but that needs approval.
+# `git worktree list` reads; `git worktree add` into an allowed folder only creates a checkout (and a new branch
+# with -b), and `git worktree remove` of one there refuses to drop uncommitted changes, so both pass (a run's own
+# worktree). -B (which resets an existing branch, main included), --force, moving, pruning, or a folder elsewhere
+# asks.
+worktree_writes() {
+  local a i n=${#args[@]} path="" op base_dir
+  op="$(first_positional)"
+  case "$op" in
+    list) return 1 ;;
+    add | remove) ;;
+    *) return 0 ;;
+  esac
+  for ((i = 1; i < n; i++)); do
+    a="${args[$i]}"
     case "$a" in
-      --annotate | --sign | --local-user* | --force | --delete | --message* | --file* | --edit | --cleanup* | \
-        --create-reflog | --no-sign)
-        return 0 ;;
-      --list | --contains* | --no-contains* | --merged* | --no-merged* | --points-at* | --sort* | --format* | \
-        --column* | --verify | --ignore-case)
-        listing=1 ;;
-      --*) ;;
-      -*)
-        case "$a" in *[asufdmFe]*) return 0 ;; esac
-        case "$a" in *[lnvi]*) listing=1 ;; esac ;;
-      *) positional=1 ;;
+      "$op") ;;
+      -B | -f | --force | -f?* | -?*f) return 0 ;;
+      -b | --reason) i=$((i + 1)) ;;
+      -*) ;;
+      *) [ -n "$path" ] || path="$a" ;;
     esac
   done
-  [ $positional = 1 ] && [ $listing = 0 ]
+  base_dir="$(repo_dir)"
+  [ -n "$path" ] && [ -n "$base_dir" ] && path_allowed "$path" && return 1
+  return 0
 }
 
-# True when the parsed git segment is a write the permission lists allow but that needs approval.
+# Sets $listed when the vercel arguments from word $1 on change a deployed environment or pull its secrets.
+vercel_listed() {
+  local i
+  for ((i = $1; i < ${#words[@]}; i++)); do
+    case "${words[$i]}" in
+      --prod | --target=production | promote | rollback | redeploy | remove | rm | pull | alias) listed="vercel ${words[$i]} changes a deployed environment or pulls its secrets" ;;
+      --target) [ "${words[$((i + 1))]:-}" = production ] && listed="vercel --target production deploys to production" ;;
+      env) case "${words[$((i + 1))]:-}" in add | rm | remove | update | pull) listed="vercel env ${words[$((i + 1))]} changes or pulls a deployed environment's variables" ;; esac ;;
+    esac
+  done
+}
+
+# Commands that publish, merge, deploy, or destroy, which need a person whatever the agent. Claude Code's
+# permission list and Codex's rules ask about them too; here they also reach Hermes, whose unattended runs
+# (GUARD_ASK=deny) block them.
+listed_ask_check() {
+  split_words "$1"
+  local k=0 n=${#words[@]} w1 w2 a
+  # Wrappers and their flags: `env -i`, `nice -n 5`, `timeout 60`, `xargs -0`.
+  while [ $k -lt $n ]; do
+    case "${words[$k]}" in [A-Za-z_]*=*) k=$((k + 1)); continue ;; esac
+    case "${words[$k]##*/}" in
+      command | exec | nohup | time) k=$((k + 1)) ;;
+      env | nice | xargs | timeout)
+        a="${words[$k]##*/}"
+        k=$((k + 1))
+        while [ $k -lt $n ]; do
+          case "$a:${words[$k]}" in
+            env:-u | env:-C | nice:-n | xargs:-n | xargs:-I | xargs:-L | xargs:-P | xargs:-d | xargs:-E | xargs:-s | timeout:-s | timeout:-k) k=$((k + 2)) ;;
+            *:-* | env:[A-Za-z_]*=*) k=$((k + 1)) ;;
+            timeout:[0-9]*) k=$((k + 1)); break ;;
+            *) break ;;
+          esac
+        done ;;
+      *) break ;;
+    esac
+  done
+  # A package runner runs the tool it names: `npx vercel`, `pnpm exec cdk`, `yarn dlx aws-cdk`.
+  case "${words[$k]##*/}" in
+    npx | pnpx | bunx) k=$((k + 1)) ;;
+    npm)
+      case "${words[$((k + 1))]:-}" in exec | x) k=$((k + 2)) ;; esac ;;
+    pnpm | yarn | bun)
+      case "${words[$((k + 1))]:-}" in
+        exec | dlx | x) k=$((k + 2)) ;;
+        cdk | aws-cdk | vercel | vercel@* | terraform | sam) k=$((k + 1)) ;;
+      esac ;;
+  esac
+  while [ $k -lt $n ] && [ "${words[$k]#-}" != "${words[$k]}" ]; do k=$((k + 1)); done
+  local prog="${words[$k]##*/}" listed=""
+  prog="${prog%@*}"
+  [ "$prog" = aws-cdk ] && prog=cdk
+  # terraform and tofu take global flags before the subcommand (-chdir=infra).
+  local i=$((k + 1))
+  case "$prog" in terraform | tofu) while [ $i -lt $n ] && [ "${words[$i]#-}" != "${words[$i]}" ]; do i=$((i + 1)); done ;; esac
+  w1="${words[$i]:-}"
+  w2="${words[$((i + 1))]:-}"
+  case "$prog $w1 $w2" in
+    "sudo "*) listed="sudo runs a command as root" ;;
+    "gh pr merge"*) listed="gh pr merge writes to the pull request's base branch" ;;
+    "gh release "create* | "gh release "delete* | "gh release "edit* | "gh release "upload*) listed="gh release $w2 changes a published release" ;;
+    "gh repo "delete* | "gh repo "edit* | "gh repo "archive* | "gh repo "rename* | "gh repo "transfer*) listed="gh repo $w2 changes the repository's settings" ;;
+    "gh secret "set* | "gh secret "delete* | "gh secret "remove* | "gh variable "set* | "gh variable "delete*) listed="gh $w1 $w2 changes the repository's secrets or variables" ;;
+    "gh workflow "run* | "gh workflow "enable* | "gh workflow "disable*) listed="gh workflow $w2 starts or switches a workflow" ;;
+    "npm uninstall"* | "npm un "* | "npm rm "* | "npm r "* | "npm remove"* | "pnpm remove"* | "pnpm rm "* | "yarn remove"* | "pip uninstall"* | "pip3 uninstall"*) listed="$prog $w1 removes packages" ;;
+    "terraform apply"* | "terraform destroy"* | "terraform import"* | "tofu apply"* | "tofu destroy"* | "tofu import"*) listed="$prog $w1 changes deployed infrastructure" ;;
+    "cdk deploy"* | "cdk destroy"* | "sam deploy"* | "sam delete"*) listed="it changes deployed infrastructure" ;;
+  esac
+  if [ "$prog $w1" = "gh pr" ] && [ "$w2" = review ]; then
+    for a in "${words[@]:$((i + 2))}"; do
+      case "$a" in -a | --approve | -r | --request-changes) listed="an approving or blocking review counts toward branch protection" ;; esac
+    done
+  fi
+  case "$prog" in vercel | vc) vercel_listed $((k + 1)) ;; esac
+  [ -n "$listed" ] && decide ask "This needs your approval (guardrails): $listed."
+  return 0
+}
+
 git_writes() {
   case "$sub" in
     branch) branch_writes ;;
     checkout) checkout_writes ;;
     switch) switch_writes ;;
-    tag) tag_writes ;;
     config) config_writes ;;
     fetch) fetch_writes ;;
     stash) case "$(first_positional)" in list | show) return 1 ;; *) return 0 ;; esac ;;
     remote) case "$(first_positional)" in '' | get-url | show) return 1 ;; *) return 0 ;; esac ;;
-    worktree) [ "$(first_positional)" != list ] ;;
+    worktree) worktree_writes ;;
     reflog) case "$(first_positional)" in expire | delete | drop) return 0 ;; *) return 1 ;; esac ;;
     submodule) case "$(first_positional)" in '' | status | init | update | sync | summary) return 1 ;; *) return 0 ;; esac ;;
     *) return 1 ;;
@@ -1102,6 +1327,67 @@ split_quoted() {
     qwords[$k]="$um"
   done
 }
+secret_reason="Reading a secrets folder (~/.ssh, ~/.aws, ~/.gnupg, ~/.config/gh, a Keychains folder) is blocked: its files are keys and tokens (guardrails). Let the tool that owns them use them (ssh, aws, gh) without printing them."
+
+# True when path word $1 is inside a folder whose files are keys and tokens: reading one is denied, like an env
+# file. Listing the folder (`ls ~/.ssh`) is not a read of its files, so it passes.
+secret_path() {
+  local a="$1" base="${base_dir:-$eff_dir}" p t hops=0 found=1
+  a="${a//\$\{HOME\}/$HOME}"
+  a="${a//\$HOME/$HOME}"
+  case "$a" in -* | *://* | *'$'* | *'`'* | *'{'*) return 1 ;; esac
+  shopt -s nocasematch
+  # ~name/... is some user's home, which the guard does not resolve: judge it by the folder names it spells.
+  case "$a" in
+    '~'[!/]*)
+      case "$a/" in */.ssh/* | */.aws/* | */.gnupg/* | */.config/gh/* | */Library/Keychains/*) found=0 ;; esac
+      case "$a" in *.pub) found=1 ;; esac
+      shopt -u nocasematch
+      return $found ;;
+  esac
+  shopt -u nocasematch
+  case "$a" in /* | '~' | '~/'*) ;; *) [ -n "$base" ] || return 1 ;; esac
+  set_absolute_path "$a" "$base"
+  p="$abs_path"
+  # By its spelling first.
+  shopt -s nocasematch
+  for t in "$HOME/.ssh" "$HOME/.aws" "$HOME/.gnupg" "$HOME/.config/gh" "$HOME/Library/Keychains"; do
+    case "$p/" in "$t"/*) found=0; break ;; esac
+  done
+  shopt -u nocasematch
+  # A public key is meant to be shared, unless the name is a link to something else.
+  if [ $found = 0 ]; then
+    case "$p" in *.pub) [ -L "$p" ] || return 1 ;; *) return 0 ;; esac
+  fi
+  # A word that names nothing holds nothing (most are grep patterns); a path that exists may reach a secrets
+  # folder through a symlink, so it is resolved.
+  [ -e "$p" ] || [ -L "$p" ] || return 1
+  p="$(physical_path "$p" 0)" || return 1
+  # A symlink to a key is the key: follow a link in the last segment too, a few hops at most.
+  while [ -L "$p" ] && [ $hops -lt 5 ]; do
+    t="$(readlink "$p")" || break
+    case "$t" in /*) ;; *) t="${p%/*}/$t" ;; esac
+    p="$(physical_path "$(absolute_path "$t" /)" 0)" || return 1
+    hops=$((hops + 1))
+  done
+  case "$p" in *.pub) return 1 ;; esac
+  # Then where it really is; the first five blocked trees are the secrets folders, resolved.
+  init_blocked
+  shopt -s nocasematch
+  for t in "${blocked_trees[@]:0:5}"; do
+    case "$p/" in "$t"/*) found=0; break ;; esac
+  done
+  shopt -u nocasematch
+  return $found
+}
+
+# Denies reading word $1 when it is an env file or inside a secrets folder.
+secret_read_check() {
+  is_env_file "$1" && decide deny "$env_reason"
+  secret_path "$1" && decide deny "$secret_reason"
+  return 0
+}
+
 env_reason="Reading, copying, or sending an env file is blocked: it holds secret values (guardrails). Let a script use it without printing values (such as the maintenance skill's runDbChecks.sh), or read .env.example for the key names."
 
 # Reading, sourcing, copying, or sending an env file is denied. A program that loads one itself
@@ -1114,12 +1400,12 @@ env_read_check() {
     tok="${t[$i]//[\"\']/}"
     case "$tok" in
       '<<'*) ;;
-      '<') is_env_file "${t[$((i + 1))]//[\"\']/}" && decide deny "$env_reason" ;;
-      '<'?*) is_env_file "${tok#<}" && decide deny "$env_reason" ;;
+      '<') secret_read_check "${t[$((i + 1))]//[\"\']/}" ;;
+      '<'?*) secret_read_check "${tok#<}" ;;
     esac
   done
   # A cheap unquoted split first: only segments that may read or send a file get the quote-aware split.
-  local programs='(^|[[:space:]/])(cat|tac|less|more|head|tail|nl|od|xxd|hexdump|strings|base64|cut|sort|uniq|diff|paste|column|bat|source|\.|vi|vim|view|nano|grep|egrep|fgrep|rg|ag|sed|awk|gawk|mawk|cp|mv|ln|install|rsync|scp|curl|wget|http|https|xh|nc|ncat|gh)([[:space:]]|$)'
+  local programs='(^|[[:space:]/])(cat|tac|less|more|head|tail|nl|od|xxd|hexdump|strings|base64|cut|sort|uniq|diff|paste|column|bat|source|\.|vi|vim|view|nano|grep|egrep|fgrep|rg|ag|sed|awk|gawk|mawk|cp|mv|ln|install|rsync|scp|curl|wget|http|https|xh|nc|ncat|gh|tar|zip|7z|gzip|bzip2|xz|zstd|dd|find)([[:space:]]|$)'
   split_words "$1"
   [[ " ${words[*]} " =~ $programs ]] || return 0
   split_quoted "$1"
@@ -1142,7 +1428,21 @@ env_read_check() {
   local -a args=("${w[@]:$((k + 1))}")
   local a j last=$((${#args[@]} - 1)) pattern=0 skip_next=0
   case "$prog" in
-    cat | tac | less | more | head | tail | nl | od | xxd | hexdump | strings | base64 | cut | sort | uniq | diff | paste | column | bat | source | . | vi | vim | view | nano) ;;
+    cat | tac | less | more | head | tail | nl | od | xxd | hexdump | strings | base64 | cut | sort | uniq | diff | paste | column | bat | source | . | vi | vim | view | nano | tar | zip | 7z | gzip | bzip2 | xz | zstd | dd) ;;
+    find)
+      # find only lists names, unless it runs a command on what it finds: then its start folders are read.
+      case " ${args[*]} " in *' -exec '* | *' -execdir '* | *' -ok '* | *' -okdir '*) ;; *) return 0 ;; esac
+      local starts=0
+      for a in "${args[@]}"; do
+        # -H/-L/-P and BSD's -E/-X/-d/-s/-x come before the start folders.
+        if [ $starts = 0 ]; then
+          case "$a" in -H | -L | -P | -E | -X | -d | -s | -x | -O?*) continue ;; esac
+          starts=1
+        fi
+        case "$a" in -* | '(' | '!') break ;; esac
+        secret_read_check "$a"
+      done
+      return 0 ;;
     grep | egrep | fgrep | rg | ag | sed | awk | gawk | mawk)
       pattern=1
       for a in "${args[@]}"; do
@@ -1150,9 +1450,15 @@ env_read_check() {
       done ;;
     cp | mv | ln | install | rsync | scp)
       for ((j = 0; j < last; j++)); do
-        case "${args[$j]}" in -*) continue ;; esac
-        is_env_file "${args[$j]}" && decide deny "$env_reason"
+        if [ $skip_next = 1 ]; then skip_next=0; continue; fi
+        # An identity file or ssh option goes to the program, which uses it without printing it.
+        case "$prog:${args[$j]}" in
+          scp:-i | scp:-F | scp:-o | scp:-P | scp:-c | scp:-l | scp:-S | scp:-J | rsync:-e | rsync:--rsh) skip_next=1; continue ;;
+          *:-*) continue ;;
+        esac
+        secret_read_check "${args[$j]}"
       done
+      skip_next=0
       [ "$prog" = scp ] || [ "$prog" = rsync ] || return ;;
     curl | wget | http | https | xh | nc | ncat | gh) ;;
     *) return ;;
@@ -1160,6 +1466,12 @@ env_read_check() {
   for a in "${args[@]}"; do
     [ -n "$a" ] || continue
     if [ $skip_next = 1 ]; then skip_next=0; continue; fi
+    case "$prog:$a" in
+      scp:-i | scp:-F | scp:-o | scp:-P | scp:-c | scp:-l | scp:-S | scp:-J | rsync:--rsh) skip_next=1; continue ;;
+      # A pattern to leave out or take in, not a file read: `tar czf x.tgz --exclude=.env .`.
+      tar:--exclude | tar:-X | tar:--exclude-from | zip:-x | zip:-X | zip:-i | zip:--exclude | zip:--include) skip_next=1; continue ;;
+      tar:--exclude=* | tar:--exclude-from=* | zip:--exclude=* | zip:--include=*) continue ;;
+    esac
     case "$a" in
       *://*) continue ;;
       -e | -f | --regexp | --file | --expression) skip_next=1; continue ;;
@@ -1169,7 +1481,7 @@ env_read_check() {
     if [ $pattern = 1 ]; then pattern=0; continue; fi
     a="${a##*=}"
     a="${a#@}"
-    is_env_file "$a" && decide deny "$env_reason"
+    secret_read_check "$a"
   done
   return 0
 }
@@ -1183,10 +1495,13 @@ inline_env_check() {
   local inline='(^|[[:space:]])(-c|-e|-p|-r|--eval|--print|eval|-)([[:space:]]|$)|<<'
   local opens="(open|Path|readFile|readFileSync|read_text|File\\.read|file_get_contents|readTextFile)\\([[:space:]]*[\"'][^\"']*\\.env(rc)?(\\.[A-Za-z0-9_.-]*)?[\"']"
   local loads="load_dotenv|dotenv_values|dotenv\\.config|dotenv/config|require\\([\"']dotenv[\"']\\)"
+  local secrets="(open|Path|readFile|readFileSync|read_text|File\\.read|file_get_contents|readTextFile)\\([[:space:]]*[\"'][^\"']*/\\.(ssh|aws|gnupg|config/gh)/"
   [[ $code =~ $interp ]] || return 0
   [[ $code =~ $inline ]] || return 0
   if [[ $code =~ $loads ]]; then
     decide deny "$env_reason"
+  elif [[ $code =~ $secrets ]]; then
+    decide deny "$secret_reason"
   elif [[ $code =~ $opens ]]; then
     case "${BASH_REMATCH[0]}" in
       *.example? | *.sample? | *.template? | *.dist?) ;;
@@ -1196,31 +1511,9 @@ inline_env_check() {
   return 0
 }
 
-eff_dir="$cwd"
-
-if [ $read_mode = 1 ]; then
-  is_env_file "$cmd" && printf 'deny\t%s\n' "$env_reason"
-  exit 0
-fi
-
-if [ $path_mode = 1 ]; then
-  path_allowed "$cmd" || decide ask "Writing a file $outside_reason: $cmd"
-  [ -n "$decision" ] && printf '%s\t%s\n' "$decision" "$reason"
-  exit 0
-fi
-
-inline_code_check
-inline_env_check
-saved_dirs=()
-while IFS= read -r segment; do
-  segment="${segment#"${segment%%[![:space:]]*}"}"
-  # A subshell's `cd` doesn't outlive it: remember the directory at "(" and restore it at ")".
-  while [ "${segment#\(}" != "$segment" ]; do
-    saved_dirs+=("$eff_dir")
-    segment="${segment#\(}"
-    segment="${segment#"${segment%%[![:space:]]*}"}"
-  done
-  track_cd "$segment"
+# Runs every check on one simple-command segment.
+check_segment() {
+  local segment="$1"
   if parse_git "$segment"; then
     case "$sub" in
       commit) commit_check ;;
@@ -1233,6 +1526,8 @@ while IFS= read -r segment; do
       rm | mv) git_path_check ;;
       clone) clone_check ;;
       init) init_check ;;
+      clean | gc | prune | repack | notes | archive | bundle | format-patch)
+        decide ask "git $sub can delete untracked files or history, or packs the repository, so it needs your approval (guardrails)." ;;
     esac
     if git_writes; then
       decide ask "This git command can lose work or change shared refs/config, so it needs your approval (guardrails): deleting, renaming or force-moving branches, discarding working-tree changes, tags, config writes, stash, remote/worktree/submodule changes."
@@ -1249,7 +1544,68 @@ while IFS= read -r segment; do
   redirect_check "$segment"
   find_check "$segment"
   gh_api_check "$segment"
+  listed_ask_check "$segment"
   env_read_check "$segment"
+}
+
+# A segment that is a shell running a string (`bash -c "..."`, `sudo sh -x -c '...'`); the last group is the
+# string, the one before it its opening quote.
+shell_c_re="^(([^[:space:]]*/)?(sudo|nohup|env|command|exec|time|nice)[[:space:]]+)*([^[:space:]]*/)?(bash|sh|zsh|dash)[[:space:]]+(-[A-Za-z]+[[:space:]]+)*-[A-Za-z]*c[[:space:]]+([\"']?)(.*)$"
+
+eff_dir="$cwd"
+
+if [ $read_mode = 1 ]; then
+  if is_env_file "$cmd"; then
+    printf 'deny\t%s\n' "$env_reason"
+  elif secret_path "$cmd"; then
+    printf 'deny\t%s\n' "$secret_reason"
+  fi
+  exit 0
+fi
+
+if [ $path_mode = 1 ]; then
+  if path_blocked "$cmd" tree; then
+    printf 'deny\tWriting %s is blocked: it %s\n' "$cmd" "$blocked_reason"
+    exit 0
+  fi
+  path_allowed "$cmd" || decide ask "Writing a file $outside_reason: $cmd"
+  [ -n "$decision" ] && printf '%s\t%s\n' "$decision" "$reason"
+  exit 0
+fi
+
+inline_code_check
+inline_env_check
+saved_dirs=()
+shell_quote=""
+shell_dir=""
+while IFS= read -r segment; do
+  segment="${segment#"${segment%%[![:space:]]*}"}"
+  # A subshell's `cd` doesn't outlive it: remember the directory at "(" and restore it at ")".
+  while [ "${segment#\(}" != "$segment" ]; do
+    saved_dirs+=("$eff_dir")
+    segment="${segment#\(}"
+    segment="${segment#"${segment%%[![:space:]]*}"}"
+  done
+  track_cd "$segment"
+  check_segment "$segment"
+  # `bash -c "rm -rf ~/x"`: the string is the command too (its quote stays code, so a `;` inside already split it
+  # into the segments that follow). A `cd` in it lasts until the segment where the string ends, never past it: the
+  # child shell's directory does not outlive it.
+  if [ -n "$shell_quote" ]; then
+    case "$segment" in *"$shell_quote"*) eff_dir="$shell_dir"; shell_quote="" ;; esac
+  elif [[ $segment =~ $shell_c_re ]]; then
+    n_re=${#BASH_REMATCH[@]}
+    inner="${BASH_REMATCH[$((n_re - 1))]}"
+    quote="${BASH_REMATCH[$((n_re - 2))]}"
+    shell_dir="$eff_dir"
+    track_cd "$inner"
+    check_segment "$inner"
+    if [ -n "$quote" ] && [ "${inner#*"$quote"}" = "$inner" ]; then
+      shell_quote="$quote"
+    else
+      eff_dir="$shell_dir"
+    fi
+  fi
   case "$segment" in
     *')'*)
       if [ ${#saved_dirs[@]} -gt 0 ]; then

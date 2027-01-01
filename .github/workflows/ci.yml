@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read # the PR-body check lists the PR's files
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -31,4 +32,26 @@ jobs:
       - name: Workflows and workflow templates lint
         uses: docker://rhysd/actionlint:1.7.7
         with:
-          args: -color .github/workflows/ci.yml skills/project-setup/references/ci/pr-proof.yml
+          args: -color .github/workflows/ci.yml skills/project-setup/references/ci/pr-proof.yml skills/project-setup/references/ci/pr-body.yml skills/project-setup/references/ci/pr-preview.yml skills/project-setup/references/ci/release.yml .github/workflows/pr-body.yml
+      # Last, and even after a failed step, so a description problem never hides the other checks. It runs the default
+      # branch's copy of the script, so a change to the script in a pull request does not apply to that pull request's
+      # own check (its own copy only until the script is on the default branch).
+      - name: The description carries its proof, its metric decision, and its footer
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY_CHECK: ${{ vars.PR_BODY_CHECK || 'warn' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SCRIPT: skills/project-setup/references/ci/prBody.sh
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$SCRIPT?ref=$DEFAULT_BRANCH" > "$RUNNER_TEMP/prBody.sh" 2> /dev/null ||
+            cp "$SCRIPT" "$RUNNER_TEMP/prBody.sh"
+          # Read live, not from the event: a re-run (pr-body.yml, in enforce mode) replays the event as it was.
+          pr="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json title,body,labels,files)"
+          PR_TITLE="$(jq -r .title <<< "$pr")"
+          PR_BODY="$(jq -r '.body // ""' <<< "$pr")"
+          PR_LABELS="$(jq -r '[.labels[].name] | join(",")' <<< "$pr")"
+          CHANGED_FILES="$(jq -r '.files[].path' <<< "$pr")"
+          export PR_TITLE PR_BODY PR_LABELS CHANGED_FILES
+          bash "$RUNNER_TEMP/prBody.sh"

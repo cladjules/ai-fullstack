@@ -1,0 +1,63 @@
+# PR body: this repository runs the check project-setup scaffolds into projects (references/ci/pr-body.yml),
+# on the reference copy of the script. It checks that a pull request's description carries what its reviewer
+# and review-eval read (pull-requests, PR Body): the Proof table and the Monitoring decision on a change to
+# behavior, `Introduced by:` on a fix, and the footer on an agent PR. It checks the shape, never whether a claim
+# is true. Here it runs only when a description is edited; ci.yml runs it on open and on every push. The
+# repository variable PR_BODY_CHECK is `warn` (the default) until the check has proven itself, then
+# `enforce`, with the check made required.
+name: PR body
+
+on:
+  pull_request:
+    types: [edited]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write # enforce mode runs the per-PR job again
+
+concurrency:
+  group: pr-body-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-body:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # The default branch's copy of the script, so a change to the script in a pull request does not apply to that
+      # pull request's own check (its own copy only until the script is on the default branch). Nothing is checked out.
+      - name: The description carries its proof, its metric decision, and its footer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BODY_CHECK: ${{ vars.PR_BODY_CHECK || 'warn' }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SCRIPT: skills/project-setup/references/ci/prBody.sh
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$SCRIPT?ref=$DEFAULT_BRANCH" > "$RUNNER_TEMP/prBody.sh" 2> /dev/null ||
+            gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$SCRIPT?ref=$HEAD_SHA" > "$RUNNER_TEMP/prBody.sh"
+          # Read live, as the per-PR step does: the re-run below replays that job's event as it was.
+          pr="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json title,body,labels,files)"
+          PR_TITLE="$(jq -r .title <<< "$pr")"
+          PR_BODY="$(jq -r '.body // ""' <<< "$pr")"
+          PR_LABELS="$(jq -r '[.labels[].name] | join(",")' <<< "$pr")"
+          CHANGED_FILES="$(jq -r '.files[].path' <<< "$pr")"
+          export PR_TITLE PR_BODY PR_LABELS CHANGED_FILES
+          bash "$RUNNER_TEMP/prBody.sh"
+      # The per-PR job failed on the description alone and the description now passes: run that job again, so it
+      # turns green without a push. A job that failed on anything else is left alone.
+      - name: Run the per-PR job again when only its description check failed
+        # A fork's token cannot re-run jobs.
+        if: vars.PR_BODY_CHECK == 'enforce' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STEP: The description carries its proof, its metric decision, and its footer
+        run: |
+          # shellcheck disable=SC2016 # $ENV.STEP is jq's, not the shell's
+          for run in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$HEAD_SHA&status=failure" --jq '.workflow_runs[] | select(.event == "pull_request" and .path != ".github/workflows/pr-body.yml") | .id'); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.conclusion == "failure") | select([.steps[] | select(.conclusion == "failure") | .name] == [$ENV.STEP]) | .id' |
+              while read -r job; do gh run rerun --job "$job" --repo "$GITHUB_REPOSITORY" && echo "Ran job $job again."; done
+          done

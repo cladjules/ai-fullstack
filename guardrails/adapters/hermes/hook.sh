@@ -57,6 +57,13 @@ esac
 IFS=$'\t' read -r decision reason <<< "${out:-}"
 case "${decision:-}" in
   deny) jq -n --arg m "$reason" '{action: "block", message: $m}' ;;
-  ask) jq -n --arg m "$reason" '{action: "approve", message: $m}' ;;
+  ask)
+    # An unattended run (the autopilot's one-shot worker, where Hermes auto-approves) sets GUARD_ASK=deny, so what
+    # would need a person is blocked instead of waved through.
+    if [ "$(printf '%s' "${GUARD_ASK:-}" | tr '[:upper:]' '[:lower:]')" = deny ]; then
+      jq -n --arg m "$reason Nobody can approve it in this unattended run, so it is blocked." '{action: "block", message: $m}'
+    else
+      jq -n --arg m "$reason" '{action: "approve", message: $m}'
+    fi ;;
 esac
 exit 0

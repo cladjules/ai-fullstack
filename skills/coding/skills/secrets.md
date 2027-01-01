@@ -17,7 +17,7 @@ Read the project's stack profile (`docs/stack.md`) first. It names where this pr
 
 For any agent: the one in the editor, one running in CI, or an always-on one.
 
-- **The agent uses a secret, it never sees one.** The guardrails deny reading env files. A program uses the value without printing it: a script that loads the file itself (`maintenance`'s `runDbChecks.sh`), `docker run --env-file`, or a provider CLI with its own sign-in. A value that reaches the agent's context is exposed (see below).
+- **The agent uses a secret, it never sees one.** The guardrails deny reading env files and the files in `~/.ssh`, `~/.aws`, `~/.gnupg`, and `~/.config/gh`. A program uses the value without printing it: a script that loads the file itself (`maintenance`'s `runDbChecks.sh`), `docker run --env-file`, or a provider CLI with its own sign-in. A value that reaches the agent's context is exposed (see below).
 - **The agent gets its own weak credentials,** never the app's or a person's. Best first:
   1. A provider CLI the user signed in (`supabase inspect db ../../operations.`): no secret exists for the agent to hold.
   2. Short-lived tokens that expire within the hour: database IAM auth (`aws rds generate-db-auth-token`), a GitHub App installation token.
