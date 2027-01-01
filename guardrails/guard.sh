@@ -9,6 +9,7 @@
 #    git writes that can lose work or change shared refs/config ask: deleting, renaming or force-moving a
 #    branch, discarding working-tree changes (`checkout -- <path>`, `switch --discard-changes`,
 #    `restore <path>`, `reset --hard`), `git config k v`, `git stash`, `git remote add`,
+#    `git config`/`git remote` (except in a scratch repository whose git folder is in a temp folder),
 #    `git worktree add`/`remove` outside the allowed folders (inside them, such as a run's own worktree, they
 #    pass, but -B and --force ask), `git fetch origin main:main`, `git submodule add/deinit/foreach`, `git clean`,
 #    `gc`, `prune`, ... Creating and deleting local tags passes; pushing a tag asks (except by its bare name).
@@ -23,7 +24,8 @@
 #    own file-writing tools. Anything else asks: other paths, the project folder itself (find may start there
 #    only with a -name/-path filter) or its .git, dot-globs (a path component that starts with "." and
 #    holds a glob character, such as .*, .[!.]* or .env*), and paths the guard can't resolve (variables
-#    other than $TMPDIR and one set once from mktemp in the same command, `$(...)`, braces, `~user`). A folder
+#    other than $TMPDIR, one set once from mktemp in the same command, and one set once to a literal path in the
+#    statements the command opens with, `$(...)`, braces, `~user`). A folder
 #    that is / or contains $HOME is never an allowed folder.
 #  - Quoted text is data (a commit message, a prompt, a PR comment), unless a shell runs it (`bash -c`, eval,
 #    ssh, `$(...)` in double quotes).
@@ -357,9 +359,55 @@ init_temp_vars() {
     [[ $cmd =~ $loop_re ]] && continue
     temp_vars+="$name "
   done
+  init_literal_vars
 }
 
-# Sets $tp to the path word $1 with a temp variable replaced (see init_temp_vars); fails for anything else.
+# A variable set to a literal path in the statements the command opens with (`set -e; R=/tmp/run; rm -rf $R`)
+# stands for that path: nothing before it can use it, nothing can skip it, and it is not in a subshell. It must be
+# assigned only there, never unset, read, or looped over, and the command must not eval or source anything.
+init_literal_vars() {
+  lit_names=()
+  lit_values=()
+  local nl=$'\n' lead="$cmd" name value
+  local set_re="^[[:space:]]*set([[:space:]]+[-+]?[A-Za-z]+)+[[:space:]]*(;|&&|${nl})"
+  local asg_re="^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=([\"']?)([A-Za-z0-9._/~@%+:,-]+)([\"']?)[[:space:]]*(;|&&|${nl})"
+  local any_re="(^|[[:space:];&|(])(eval|source|\.)[[:space:]]"
+  [[ $cmd =~ $any_re ]] && return
+  while :; do
+    if [[ $lead =~ $set_re ]]; then
+      lead="${lead:${#BASH_REMATCH[0]}}"
+    elif [[ $lead =~ $asg_re ]]; then
+      lead="${lead:${#BASH_REMATCH[0]}}"
+      name="${BASH_REMATCH[2]}"
+      value="${BASH_REMATCH[4]}"
+      [ "${BASH_REMATCH[3]}" = "${BASH_REMATCH[5]}" ] || break
+      # A quoted ~ is not expanded, so it is not the home folder.
+      [ -n "${BASH_REMATCH[3]}" ] && [ "${value#\~}" != "$value" ] && continue
+      literal_var_once "$name" || continue
+      lit_names+=("$name")
+      lit_values+=("$value")
+    else
+      break
+    fi
+  done
+}
+
+# True when the command assigns $1 exactly once and never unsets, reads, loops over, or defaults it.
+literal_var_once() {
+  local name="$1" r="$cmd" count=0
+  local assign_re="(^|[^A-Za-z0-9_])${name}\\+?="
+  local other_re="(^|[[:space:];&|(])(unset|read|mapfile|readarray|getopts|for|select|declare|local|typeset)([[:space:]]+[^;&|]*)?[[:space:]]${name}([[:space:];&|=]|$)|-v[[:space:]]+${name}([^A-Za-z0-9_]|$)|\\$\\{${name}:?[=?]"
+  while [[ $r =~ $assign_re ]]; do
+    count=$((count + 1))
+    r="${r#*"${BASH_REMATCH[0]}"}"
+  done
+  [ $count = 1 ] || return 1
+  [[ $cmd =~ $other_re ]] && return 1
+  return 0
+}
+
+# Sets $tp to the path word $1 with a temp or literal variable replaced (see init_temp_vars); fails for anything
+# else.
 expand_temp_path() {
   local a="$1" v rest
   tp=""
@@ -370,11 +418,20 @@ expand_temp_path() {
     *) v="${a#\$}"; v="${v%%[!A-Za-z0-9_]*}"; rest="${a#\$"$v"}" ;;
   esac
   case "$rest" in '' | /*) ;; *) return 1 ;; esac
+  local i
   case "$v" in
     TMPDIR | TMPDIR:-*) [ $tmpdir_ok = 1 ] || return 1; tp="${TMPDIR%/}$rest" ;;
     *)
-      case "$temp_vars" in *" $v "*) ;; *) return 1 ;; esac
-      tp="/tmp/guard-mktemp-$v$rest" ;;
+      for ((i = 0; i < ${#lit_names[@]}; i++)); do
+        if [ "${lit_names[$i]}" = "$v" ]; then
+          tp="${lit_values[$i]}$rest"
+          break
+        fi
+      done
+      if [ -z "$tp" ]; then
+        case "$temp_vars" in *" $v "*) ;; *) return 1 ;; esac
+        tp="/tmp/guard-mktemp-$v$rest"
+      fi ;;
   esac
   case "$tp" in *'$'* | *'`'*) tp=""; return 1 ;; esac
 }
@@ -424,6 +481,9 @@ blocked_reason="is on the guardrails blocklist (/, a system folder, \$HOME itsel
 # dot-globs are not blocked here: path_allowed already asks about them.
 path_blocked() {
   local a="$1" mode="${2:-all}" base="${base_dir:-$eff_dir}" p parent b t rest follow=0
+  # A literal variable's value only: a mktemp variable's stand-in path is shallower than the real one, so `..`
+  # from it would land somewhere else.
+  expand_temp_path "$a" && case "$tp" in /tmp/guard-mktemp-*) ;; *) a="$tp" ;; esac
   a="${a//\$\{HOME\}/$HOME}"
   a="${a//\$HOME/$HOME}"
   case "$a" in *'$'* | *'`'* | *'{'* | '~'[!/]*) return 1 ;; esac
@@ -719,6 +779,7 @@ track_cd() {
   case "${words[1]}" in -P | -L) i=2 ;; esac
   d="${words[$i]:-$HOME}"
   d="${d%\)}"
+  expand_temp_path "$d" && d="$tp"
   case "$d" in
     - | *'$'* | *'`'* | *'*'* | *'?'* | '~'[!/]*) eff_dir="" ;;
     /* | '~' | '~/'*) eff_dir="$(absolute_path "$d" /)" ;;
@@ -1209,6 +1270,56 @@ listed_ask_check() {
   return 0
 }
 
+# The temp folders, resolved once: /tmp, /private/tmp, $TMPDIR, and the adapter's GUARD_EXTRA_ROOTS.
+temp_roots_ready=0
+init_temp_roots() {
+  [ $temp_roots_ready = 1 ] && return
+  temp_roots_ready=1
+  temp_roots=()
+  local d
+  local -a extra
+  IFS=: read -ra extra <<< "${GUARD_EXTRA_ROOTS:-}"
+  for d in /tmp /private/tmp "${TMPDIR:-}" "${extra[@]}"; do
+    [ -n "$d" ] || continue
+    d="$(physical_path "$(absolute_path "$d" /)" 1)" || continue
+    [ "$d" = / ] || temp_roots+=("$d")
+  done
+}
+
+# True when physical path $1 is inside a temp folder.
+in_temp_root() {
+  local r
+  init_temp_roots
+  for r in "${temp_roots[@]}"; do case "$1" in "$r"/?*) return 0 ;; esac; done
+  return 1
+}
+
+# True when the parsed `git config` or `git remote` writes a scratch repository: its git folder is inside a temp
+# folder and is not the project's. A worktree of the project in /tmp shares the project's config, so it is not
+# one; neither is --global, --system, or --file. A folder that is no repository yet (`git init x && cd x && git
+# config ...` in one command) gets the repository that command creates there.
+scratch_repo_write() {
+  local a d e common proj
+  case "$sub" in config | remote) ;; *) return 1 ;; esac
+  for a in "${args[@]}"; do
+    case "$a" in --global | --system | -f | --file | --file=* | --blob | --blob=*) return 1 ;; esac
+  done
+  d="$(repo_dir)"
+  case "$d" in '' | *'$'* | *'`'*) return 1 ;; esac
+  d="$(physical_path "$d" 1)" || return 1
+  in_temp_root "$d" || return 1
+  e="$d"
+  while [ ! -d "$e" ]; do e="${e%/*}"; [ -n "$e" ] || e=/; done
+  # Read-only, with the repository's own hooks and fsmonitor off: it may be anyone's.
+  if common="$(cd "$e" && git -c core.fsmonitor=false -c core.hooksPath=/dev/null rev-parse --git-common-dir 2> /dev/null)"; then
+    common="$(physical_path "$(absolute_path "$common" "$e")" 1)" || return 1
+    in_temp_root "$common" || return 1
+    proj="$(physical_path "$(absolute_path "$project" /)" 1)"
+    case "$common/" in "$proj"/*) return 1 ;; esac
+  fi
+  return 0
+}
+
 git_writes() {
   case "$sub" in
     branch) branch_writes ;;
@@ -1383,8 +1494,10 @@ secret_path() {
 
 # Denies reading word $1 when it is an env file or inside a secrets folder.
 secret_read_check() {
-  is_env_file "$1" && decide deny "$env_reason"
-  secret_path "$1" && decide deny "$secret_reason"
+  local w="$1"
+  expand_temp_path "$w" && case "$tp" in /tmp/guard-mktemp-*) ;; *) w="$tp" ;; esac
+  is_env_file "$w" && decide deny "$env_reason"
+  secret_path "$w" && decide deny "$secret_reason"
   return 0
 }
 
@@ -1529,7 +1642,7 @@ check_segment() {
       clean | gc | prune | repack | notes | archive | bundle | format-patch)
         decide ask "git $sub can delete untracked files or history, or packs the repository, so it needs your approval (guardrails)." ;;
     esac
-    if git_writes; then
+    if git_writes && ! scratch_repo_write; then
       decide ask "This git command can lose work or change shared refs/config, so it needs your approval (guardrails): deleting, renaming or force-moving branches, discarding working-tree changes, tags, config writes, stash, remote/worktree/submodule changes."
     fi
   fi

@@ -409,6 +409,40 @@ check ask "$feat" "$feat" 'git worktree remove --force /tmp/autopilot-card-1'
 check ask "$feat" "$feat" 'git worktree remove -f /tmp/autopilot-card-1'
 check ask "$feat" "$feat" 'git worktree remove ~/elsewhere'
 check ask "$feat" "$feat" 'git worktree prune'
+# A variable set to a literal path in the statements the command opens with stands for that path.
+for c in 'set -e; R=/tmp/guard-run; rm -rf $R' 'R=/tmp/guard-run && rm -rf "$R/y"' \
+  'set -euo pipefail; R=/tmp/guard-run; cd $R && rm -rf build' 'export D=dist; rm -rf $D'; do
+  check allow "$feat" "$feat" "$c"
+done
+# Anywhere else, assigned twice, unset, read, skippable, a command's prefix, or with eval, it could hold anything.
+for c in 'R=~/Documents; rm -rf $R' 'R=/tmp/x; R=/etc/y; rm -rf $R' 'R=/tmp/x; unset R; rm -rf $R/' \
+  'echo hi; R=/tmp/x; rm -rf $R' 'false && R=/tmp/x; rm -rf $R/' 'R=/tmp/x rm -rf $R/' \
+  'R=/tmp/x; eval true; rm -rf $R' 'R=/tmp/x; read R; rm -rf $R' 'R="~/x"; rm -rf $R' 'R=/tmp/x; R+=/y; rm -rf $R'; do
+  check ask "$feat" "$feat" "$c"
+done
+check deny "$feat" "$feat" 'R=/; rm -rf $R'
+check deny "$feat" "$feat" 'F=.env; cat $F'
+check deny "$feat" "$feat" 'K=~/.ssh/id_rsa; cat $K'
+# git config and git remote pass in a scratch repository inside a temp folder.
+scratch="$fixture/scratch"
+git init -q "$scratch"
+check allow "$scratch" "$feat" 'git config core.hooksPath .hooks'
+check allow "$scratch" "$feat" 'git remote add origin /tmp/r.git'
+check ask "$scratch" "$feat" 'git config --global user.name x'
+check ask "$scratch" "$feat" 'git config --file ~/.gitconfig a.b c'
+check allow "$fixture" "$feat" 'git init -q fresh && cd fresh && git config core.hooksPath .hooks'
+# Not the project's own repository, nor a worktree of it in a temp folder, which shares its config.
+check ask "$feat" "$feat" 'git config core.x y'
+check ask "$feat" "$feat" 'git remote add other /tmp/r.git'
+git -C "$feat" worktree add -q --detach "$fixture/feat-wt" 2> /dev/null
+check ask "$fixture/feat-wt" "$feat" 'git config core.x y'
+# The whole scratch test that once needed approval.
+check allow "$feat" "$feat" 'set -e; R=/tmp/guard-probe/gitt; rm -rf $R; mkdir -p $R; cd $R
+git init -q -b main repo && cd repo && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+git config core.hooksPath .hooks
+git worktree add -q --detach $R/wt HEAD
+cd $R/wt
+git init -q --bare $R/remote.git; git remote add origin $R/remote.git'
 # -B resets an existing branch, main included, like branch -f; the path of `git -C dir` is relative to dir.
 check ask "$feat" "$feat" 'git worktree add -B main /tmp/wt origin/feat'
 check ask "$feat" "$feat" 'git worktree add /tmp/wt -B main'
