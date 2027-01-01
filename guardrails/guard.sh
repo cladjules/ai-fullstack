@@ -410,6 +410,7 @@ literal_var_once() {
 # else.
 expand_temp_path() {
   local a="$1" v rest
+  tp_kind=""
   tp=""
   case "$a" in '$'[A-Za-z_]* | '${'[A-Za-z_]*) ;; *) return 1 ;; esac
   init_temp_vars
@@ -420,17 +421,17 @@ expand_temp_path() {
   case "$rest" in '' | /*) ;; *) return 1 ;; esac
   local i
   case "$v" in
-    TMPDIR | TMPDIR:-*) [ $tmpdir_ok = 1 ] || return 1; tp="${TMPDIR%/}$rest" ;;
+    TMPDIR | TMPDIR:-*) [ $tmpdir_ok = 1 ] || return 1; tp="${TMPDIR%/}$rest"; tp_kind=tmpdir ;;
     *)
       for ((i = 0; i < ${#lit_names[@]}; i++)); do
         if [ "${lit_names[$i]}" = "$v" ]; then
-          tp="${lit_values[$i]}$rest"
+          tp="${lit_values[$i]}$rest"; tp_kind=literal
           break
         fi
       done
       if [ -z "$tp" ]; then
         case "$temp_vars" in *" $v "*) ;; *) return 1 ;; esac
-        tp="/tmp/guard-mktemp-$v$rest"
+        tp="/tmp/guard-mktemp-$v$rest"; tp_kind=mktemp
       fi ;;
   esac
   case "$tp" in *'$'* | *'`'*) tp=""; return 1 ;; esac
@@ -481,9 +482,10 @@ blocked_reason="is on the guardrails blocklist (/, a system folder, \$HOME itsel
 # dot-globs are not blocked here: path_allowed already asks about them.
 path_blocked() {
   local a="$1" mode="${2:-all}" base="${base_dir:-$eff_dir}" p parent b t rest follow=0
-  # A literal variable's value only: a mktemp variable's stand-in path is shallower than the real one, so `..`
-  # from it would land somewhere else.
-  expand_temp_path "$a" && case "$tp" in /tmp/guard-mktemp-*) ;; *) a="$tp" ;; esac
+  # A literal variable's value only. A mktemp variable's stand-in path is shallower than the real one, and
+  # $TMPDIR's depth differs per platform (/tmp on Linux, /var/folders/... on macOS), so `..` from either would
+  # land somewhere else and could widen the blocklist by accident. Those keep asking, as path_allowed decides.
+  expand_temp_path "$a" && [ "$tp_kind" = literal ] && a="$tp"
   a="${a//\$\{HOME\}/$HOME}"
   a="${a//\$HOME/$HOME}"
   case "$a" in *'$'* | *'`'* | *'{'* | '~'[!/]*) return 1 ;; esac
@@ -1495,7 +1497,7 @@ secret_path() {
 # Denies reading word $1 when it is an env file or inside a secrets folder.
 secret_read_check() {
   local w="$1"
-  expand_temp_path "$w" && case "$tp" in /tmp/guard-mktemp-*) ;; *) w="$tp" ;; esac
+  expand_temp_path "$w" && [ "$tp_kind" != mktemp ] && w="$tp"
   is_env_file "$w" && decide deny "$env_reason"
   secret_path "$w" && decide deny "$secret_reason"
   return 0

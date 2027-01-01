@@ -423,6 +423,12 @@ done
 check deny "$feat" "$feat" 'R=/; rm -rf $R'
 check deny "$feat" "$feat" 'F=.env; cat $F'
 check deny "$feat" "$feat" 'K=~/.ssh/id_rsa; cat $K'
+# Only a literal value reaches the blocklist. A literal one resolves `..` exactly, so it is judged on where it
+# lands; $TMPDIR's depth and a mktemp stand-in's differ from the real path, so those keep asking on every
+# platform instead of widening the blocklist where $TMPDIR happens to be shallow.
+check deny "$feat" "$feat" 'R=/tmp/x; rm -rf $R/../../etc'
+check allow "$feat" "$feat" 'R=/tmp/a/b; rm -rf $R/../c'
+check ask "$feat" "$feat" 'f=$(mktemp -d); rm -rf "$f/../../../etc"'
 # git config and git remote pass in a scratch repository inside a temp folder.
 scratch="$fixture/scratch"
 git init -q "$scratch"
