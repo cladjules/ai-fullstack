@@ -15,6 +15,6 @@
     "guardrails:test": "bash guardrails/guard.test.sh",
     "skills:check": "node scripts/checkSkills.mjs",
     "generic:check": "bash scripts/checkGeneric.sh",
-    "scripts:test": "bash skills/operations/maintenance/scripts/runDbChecks.test.sh && bash skills/project-setup/references/ci/proofScripts.test.sh && bash scripts/linkSkills.test.sh && bash scripts/checkGeneric.test.sh"
+    "scripts:test": "bash skills/operations/maintenance/scripts/runDbChecks.test.sh && bash skills/project-setup/references/ci/proofScripts.test.sh && bash scripts/linkSkills.test.sh && bash scripts/checkGeneric.test.sh && bash skills/operations/autopilot-setup/hermes/scripts/slots.test.sh"
   }
 }

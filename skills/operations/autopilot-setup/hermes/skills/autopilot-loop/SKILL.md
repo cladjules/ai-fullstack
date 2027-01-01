@@ -24,7 +24,7 @@ You manage one project; the worker does the work: the coding agent the stack pro
 ## Each Check
 
 1. **Read the project's stack profile** (`docs/stack.md` in the job's folder): the base branch, the scheduled test workflow, the label on the agent's PRs (`agent` by default), the issue tracker, its board, and which of its columns mean **Ready**, **Plan review**, **Approved**, **Needs info**, and done (the column the row names, or the one called `Done`), how many worker runs may go at once (`runs:` in the Autopilot row, 3 when it has none), and the worker (Running The Worker). When the job's folder has no `docs/stack.md`, an update has reset the job's folder: report it once, with the commands that point every job back at the project and its messages (autopilot-setup, Update), and stop.
-2. **Your runs** (Parallel Runs): finish each one that ended, report each one past 60 minutes as stuck, and count the ones still going. **Your listeners** (Events): start one for each open pull request of yours that has none, and end those whose pull request was merged or closed.
+2. **Your runs** (Parallel Runs): ask `scripts/slots.sh` what is going, what ended, and what is stuck, then harvest each one that ended and report each stuck one once. **Your listeners** (Events): start one for each open pull request of yours that has none, and end those whose pull request was merged or closed.
 3. **GitHub**, with `gh` (or a GitHub MCP server, when this profile has one):
    - the scheduled test workflow's latest completed run on the base branch;
    - your open pull requests: whether each has had its review, new comments from the person (top-level or in a review thread, with no marker; see Mark what you write), the review decision, and whether CI fails on the latest commit;
@@ -161,7 +161,26 @@ The worker is the coding agent the stack profile's AI agents row names to build 
 
 Up to 3 worker runs go at once for this project (the Limits number), counted across the check and every routine, error triage included. Never two on the same pull request, card, or branch.
 
-- **Count what is going** from the `run:<item>` keys (State) whose process is still alive (`ps -p <pid>`). Never count by matching an agent's process name: that also finds the person's own sessions.
+- **Ask the script what to do.** `<profile>/scripts/slots.sh` does the counting: what is still going, what ended, what is past the stuck limit, how many slots are free, and which of the items waiting fit them. It starts, kills, harvests, and reports nothing, and reads no pull request, card, or log: you still decide whether an item deserves a run and what to say about it. Write the `run:` keys you hold as `key<TAB>value` lines, and one `kind<TAB>item` line for each item waiting, into this profile's scratch folder, then run it with `<profile>` and `<scratch>` as literal absolute paths:
+
+  ```bash
+  bash <profile>/scripts/slots.sh --state <scratch>/slots-state.tsv \
+    --candidates <scratch>/slots-cands.tsv --limit 3
+  ```
+
+  The kinds, which are what set the priority: `pr-comment`, `ci-fail`, `card-build`, `card-plan`, `review`, `routine`. Each line it prints is one thing to do:
+
+  | Line | What you do |
+  | --- | --- |
+  | `live <item> <pid>` | nothing; it is still going and keeps its slot |
+  | `finish <item> <pid>` | harvest it (below) and delete its key |
+  | `stuck <item> <pid> <mins>` | report it once with its item and start time, note `stuck` in its key, and never kill it |
+  | `held <item> <pid> <mins>` | nothing; already reported, and it keeps its slot until it ends |
+  | `free <n>` | how many slots were open for this check |
+  | `start <kind> <item>` | launch it, in the order printed (below) |
+  | `skip <kind> <item> <why>` | nothing; `no-slot` waits for a later check, `running` already has a run |
+
+  Run it again after a run you started or a key you deleted, never a second time on the same state: the counts move with the keys.
 - **Launch each run in the background** with `nohup`, its output redirected to a file in this profile's scratch folder. Write `<scratch>` out as a literal absolute path: the guard refuses a path given through a shell variable.
 
   ```bash
@@ -171,29 +190,21 @@ Up to 3 worker runs go at once for this project (the Limits number), counted acr
   ```
 
   `<item>` names what the run works on, as its worktree does: `pr-<N>`, `card-<key>`, `review-<N>`, `daily-<run id>`, `<routine>-<date>`.
-- **Record it at once** as `run:<item>`: the pid that `echo $!` printed, the worktree (or the project folder), the branch, the output file, and the start time.
-- **Fill free slots in this order:**
-  1. the person's comments on your pull requests, and failing CI (on them, or the scheduled run);
-  2. cards to build, then cards to plan;
-  3. reviews;
-  4. routines' own work (a routine takes a free slot when it fires; Routines).
-
-  What gets no slot waits for a later check (Each Check). Starting a run is not news: report it when it ends.
-- **At the next check, finish each run whose process has ended:** read its result and cost as the worker's entry says (Running The Worker), act as its row says (record and link a card's pull request, comment a plan, post a review), report it, and delete its key. An empty result, or one its entry cannot read, is a failure: report it with the last lines of its `.err` file.
-- **A run past 60 minutes is stuck:** report it once, with its item and start time, and note `stuck` in its key. Never kill it: it keeps its slot until it ends.
+- **Record it at once** as `run:<item>`, in the form the script reads: `pid=<the pid echo $! printed> started=<epoch seconds>`, then the worktree (or the project folder), the branch, and the output file. Starting a run is not news: report it when it ends.
+- **Harvest each `finish`:** read its result and cost as the worker's entry says (Running The Worker), act as its row says (record and link a card's pull request, comment a plan, post a review), report it, and delete its key. An empty result, or one its entry cannot read, is a failure: report it with the last lines of its `.err` file. A finished run frees its slot at once but not its item: its result is not read yet, so the same pull request or card comes back at the next check, and the script skips it as `running` until the key is gone.
 - **A parallel build takes one slot,** whatever number of subagents it starts: they run inside its run and stop when it ends.
 - **A review takes a slot too,** one for all its reviewers: they run in the background together (Review Run), and the review is merged and posted at the check that finds them all finished.
 - **Error triage** reads production in its own job, then starts its worker run under the same count (Error Triage).
 
 ## Events
 
-Between checks, GitHub wakes you for your own pull requests: a review, a comment, a CI run that did not pass, or a conflict is handled within about a minute, not at the next check. Cards, the daily run, and production errors send no events, so they stay on the schedule.
+Between checks, GitHub wakes you for your own pull requests: a review, a comment, a CI run that did not pass, a conflict, a push to the head, or the pull request being merged or closed is handled within about a minute, not at the next check. A push matters because it invalidates what the last check decided about that commit: the review you posted reviewed it, and a `would-merge:<rule>` label was set on it (Review Run, Auto-Merge Rules). Cards, the daily run, and production errors send no events, so they stay on the schedule.
 
 - **Listen to each open pull request of yours** (the `agent` label) that has no live listener (`pgrep -f 'autopilot-listen-<profile>-pr-<N>$'` finds none): start one in the background, like a run, but outside the run limit.
 
   ```bash
   nohup sh -c 'gh event listen --resource <pr-url> --follow --timeout 23h \
-    --event com.github.pull_request.review.submitted.v1,com.github.pull_request.comment.created.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.merge_conflict.v1 \
+    --event com.github.pull_request.review.submitted.v1,com.github.pull_request.comment.created.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.state.changed.v1 \
     --jq "select(.data.conclusion != \"success\") | .type # autopilot-listen-<profile>-pr-<N>" |
     while read -r _; do hermes -p <profile> cron run autopilot; done' autopilot-listen-<profile>-pr-<N> \
     < /dev/null > <scratch>/listen-<N>.log 2>&1 &
@@ -237,7 +248,7 @@ Merge prompt: "Merge these reviews of pull request #N into one review: `<finding
 
 Keep it in the job's notepad (`hermes cron notepad <job> set <key> <value>`), never in the project:
 
-- `run:<item>`: a worker run that is going: its pid, worktree (or the project folder), branch, output file, and start time, with `stuck` once reported as stuck; for a review, each reviewer's pid and findings file. Keep every `run:` key in the `autopilot` job's notepad, whichever job started the run, so the check and every routine count the same runs and the check finishes them all. Delete it once the run is finished and reported (Parallel Runs).
+- `run:<item>`: a worker run that is going, as `pid=<n> started=<epoch seconds>` (the form `scripts/slots.sh` reads), then its worktree (or the project folder), branch, and output file, with `stuck` once reported as stuck; for a review, each reviewer's pid and findings file. Keep every `run:` key in the `autopilot` job's notepad, whichever job started the run, so the check and every routine count the same runs and the check finishes them all. Delete it once the run is finished and reported (Parallel Runs).
 - `seen:daily`, `seen:pr:<N>`, `seen:card:<key>`: what you already reported or handled (the run id; the latest comment id and CI state; the card's column and latest comment), so the next check acts only on what changed.
 - `card:<key>:pr`: the pull request you opened for a card, so its merge or close moves the card.
 - `linked:<pr>`: the card a pull request's `Ticket:` line named, once you commented the link on it, so it is linked once and moved when the pull request merges.
