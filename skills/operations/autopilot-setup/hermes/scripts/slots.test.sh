@@ -152,6 +152,33 @@ r="$(run '' '' 'card-build	card-X
 nonsense	card-Y' --now $now)"
 expect 'an unknown candidate kind is left alone' "$r" 'start	card-build	card-X' 'card-Y'
 
+# --- The launch lock --------------------------------------------------------------------------------
+# Counting is always safe; only the start decisions are gated.
+lock="$fixture/launch.lock"
+rm -rf "$lock"
+r="$(run '' '' 'card-build	card-X' --now $now --lock "$lock")"
+expect 'a free lock is taken and the start decisions are made' "$r" 'start	card-build	card-X'
+expect 'taking the lock creates the directory' "$([ -d "$lock" ] && echo yes)" 'yes'
+
+r="$(run '' '' 'card-build	card-Y' --now $now --lock "$lock")"
+expect 'a held lock starts nothing' "$r" "locked	$lock" 'start'
+
+# A lock older than the stale limit is taken over, so a job that died holding it cannot block for ever.
+touch -t 200001010000 "$lock"
+# No --now here: the lock's mtime is real, so the age is measured against the real clock.
+r="$(run '' '' 'card-build	card-Z' --lock "$lock")"
+expect 'a stale lock is taken over' "$r" 'start	card-build	card-Z' 'locked'
+rm -rf "$lock"
+
+r="$(run '111' "run:pr-12	pid=111 started=$fresh" '' --now $now --lock "$fixture/held.lock")"
+expect 'without the lock, counting still reports' "$r" 'live	pr-12	111'
+mkdir -p "$fixture/held.lock"
+r="$(run '111' "run:pr-12	pid=111 started=$fresh" 'card-build	card-X' --now $now --lock "$fixture/held.lock")"
+expect 'a locked run still reports what is going' "$r" 'live	pr-12	111'
+expect 'a locked run still reports the free slots' "$r" 'free	2'
+expect 'a locked run makes no start decision' "$r" "locked	$fixture/held.lock" 'start'
+rm -rf "$fixture/held.lock"
+
 # --- Arguments --------------------------------------------------------------------------------------
 out="$(env -i PATH="$fixture/bin:/usr/bin:/bin" bash "$script" --help 2>&1)"
 expect '--help explains the output' "$out" 'start   <kind> <item>'

@@ -15,6 +15,18 @@
       "catch_up": true
     },
     {
+      "id": "pr-event",
+      "name": "pr-event",
+      "schedule": "0 3 * * *",
+      "timezone": "UTC",
+      "skills": [
+        "autopilot-pr-event"
+      ],
+      "skill": "autopilot-pr-event",
+      "prompt": "A pull request of yours changed. Follow the autopilot-pr-event skill: act only on the pull requests queued for you and only on what is new on them, and respond with exactly [SILENT] when there is nothing to report.",
+      "deliver": "bot-chat"
+    },
+    {
       "id": "daily-checks",
       "name": "daily-checks",
       "schedule": "0 6 * * *",

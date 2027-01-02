@@ -14,10 +14,13 @@ stuck_minutes=60
 now=""
 state_file=""
 candidates_file=""
+lock_dir=""
+lock_stale_minutes=5
 
 usage() {
   cat <<'EOF'
-Usage: slots.sh --state FILE --candidates FILE [--limit N] [--stuck-minutes N] [--now EPOCH]
+Usage: slots.sh --state FILE --candidates FILE [--limit N] [--stuck-minutes N]
+                [--lock DIR] [--now EPOCH]
 
 Reads the autopilot's run state and the items waiting, and prints what this check should do.
 
@@ -25,6 +28,8 @@ Reads the autopilot's run state and the items waiting, and prints what this chec
   --candidates FILE  items waiting, one `kind<TAB>item` line (`-` for stdin)
   --limit N          how many runs may go at once (default: 3, the Autopilot row's `runs:`)
   --stuck-minutes N  a run going longer than this is stuck (default: 60)
+  --lock DIR         take this directory before deciding what to start, so two jobs cannot
+                     fill the same slot; a lock older than 5 minutes is stale and taken over
   --now EPOCH        the current time in seconds, for tests (default: now)
 
 A `run:<item>` value holds `pid=<n> started=<epoch>`, and `stuck` once it has been reported as stuck.
@@ -41,6 +46,7 @@ Output, one decision per line:
   free    <n>                   slots open after the live, stuck, and held runs
   start   <kind> <item>         start this one, in the order printed
   skip    <kind> <item> <why>   not started: `running` (already has a run) or `no-slot`
+  locked  <dir>                another job holds the lock; nothing is started this run
 
 Exit status is 0 whenever the state parsed, whether or not anything is free to start.
 EOF
@@ -52,6 +58,7 @@ while [ $# -gt 0 ]; do
     --candidates) candidates_file="${2-}"; shift 2 ;;
     --limit) limit="${2-}"; shift 2 ;;
     --stuck-minutes) stuck_minutes="${2-}"; shift 2 ;;
+    --lock) lock_dir="${2-}"; shift 2 ;;
     --now) now="${2-}"; shift 2 ;;
     --help | -h) usage; exit 0 ;;
     *) printf 'slots.sh: unknown option %s\n' "$1" >&2; exit 2 ;;
@@ -85,6 +92,12 @@ field() {
 # A process this machine still has. `ps -p` and not `kill -0`, which cannot tell a live process owned by
 # somebody else from one that is gone.
 alive() { ps -p "$1" > /dev/null 2>&1; }
+
+# file_mtime <path>: the path's last-modified time in epoch seconds. BSD stat and GNU stat disagree on
+# the flag, so try both rather than guessing from the platform.
+file_mtime() {
+  stat -f %m -- "$1" 2> /dev/null || stat -c %Y -- "$1" 2> /dev/null || return 1
+}
 
 busy=0
 running_items=" "
@@ -128,6 +141,31 @@ done < <(read_lines "$state_file")
 free=$((limit - busy))
 [ "$free" -ge 0 ] || free=0
 printf 'free\t%s\n' "$free"
+
+# --- The launch lock ---------------------------------------------------------------------------
+# Counting what is going is safe from anywhere; deciding what to start is not. Two jobs that wake in the
+# same tick would both read the same free slots and both launch into them. `mkdir` either creates the
+# directory or fails, in one step, so whoever creates it decides and the other starts nothing this run.
+# A job that dies between taking the lock and launching would hold it for ever, so a lock whose own
+# mtime is older than the stale limit is taken over: longer than a check needs, shorter than the gap
+# between them.
+take_lock() {
+  [ -n "$lock_dir" ] || return 0
+  if mkdir "$lock_dir" 2> /dev/null; then return 0; fi
+  local held age
+  held="$(file_mtime "$lock_dir")" || return 1
+  age=$(((now - held) / 60))
+  [ "$age" -ge "$lock_stale_minutes" ] || return 1
+  # Stale: drop it and try once more. A second job racing this same recovery loses the mkdir and defers.
+  rmdir "$lock_dir" 2> /dev/null || return 1
+  mkdir "$lock_dir" 2> /dev/null || return 1
+  return 0
+}
+
+if ! take_lock; then
+  printf 'locked\t%s\n' "$lock_dir"
+  exit 0
+fi
 
 # --- What fills the free slots ---------------------------------------------------------------------
 # Priority order comes from the kind, not from the order the candidates were listed, so a card cannot

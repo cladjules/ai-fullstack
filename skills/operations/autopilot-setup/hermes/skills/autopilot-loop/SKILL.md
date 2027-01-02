@@ -165,7 +165,7 @@ Up to 3 worker runs go at once for this project (the Limits number), counted acr
 
   ```bash
   bash <profile>/scripts/slots.sh --state <scratch>/slots-state.tsv \
-    --candidates <scratch>/slots-cands.tsv --limit 3
+    --candidates <scratch>/slots-cands.tsv --limit 3 --lock <scratch>/launch.lock
   ```
 
   The kinds, which are what set the priority: `pr-comment`, `ci-fail`, `card-build`, `card-plan`, `review`, `routine`. Each line it prints is one thing to do:
@@ -181,6 +181,8 @@ Up to 3 worker runs go at once for this project (the Limits number), counted acr
   | `skip <kind> <item> <why>` | nothing; `no-slot` waits for a later check, `running` already has a run |
 
   Run it again after a run you started or a key you deleted, never a second time on the same state: the counts move with the keys.
+
+  **The lock is why nothing double-launches.** The `pr-event` job can wake in the same tick as you and read the same free slots, so whoever takes `<scratch>/launch.lock` decides and the other starts nothing. A `locked` line means the other job is deciding: report nothing, start nothing, and let the next check pick it up. Remove the lock directory (`rmdir`) once you have launched, or at the end of the check when you launched nothing. Counting is never gated — `live`, `finish`, `stuck` and `free` are printed either way, so you always harvest and report even when you cannot start.
 - **Launch each run in the background** with `nohup`, its output redirected to a file in this profile's scratch folder. Write `<scratch>` out as a literal absolute path: the guard refuses a path given through a shell variable.
 
   ```bash
@@ -198,7 +200,7 @@ Up to 3 worker runs go at once for this project (the Limits number), counted acr
 
 ## Events
 
-Between checks, GitHub wakes you for your own pull requests: a review, a comment, a CI run that did not pass, or a conflict is handled within about a minute, not at the next check. Cards, the daily run, and production errors send no events, so they stay on the schedule.
+Between checks, GitHub wakes the `pr-event` job for your own pull requests: a review, a comment, a CI run that did not pass, or a conflict is handled within about a minute, not at the next check. It wakes that job and not this one, so an event on one pull request costs a run that reads that pull request, instead of a full check that re-reads the board and everything else. Cards, the daily run, and production errors send no events, so they stay on the schedule.
 
 - **Listen to each open pull request of yours** (the `agent` label) that has no live listener (`pgrep -f 'autopilot-listen-<profile>-pr-<N>$'` finds none): start one in the background, like a run, but outside the run limit.
 
@@ -206,13 +208,16 @@ Between checks, GitHub wakes you for your own pull requests: a review, a comment
   nohup sh -c 'gh event listen --resource <pr-url> --follow --timeout 23h \
     --event com.github.pull_request.review.submitted.v1,com.github.pull_request.comment.created.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.merge_conflict.v1 \
     --jq "select(.data.conclusion != \"success\") | .type # autopilot-listen-<profile>-pr-<N>" |
-    while read -r _; do hermes -p <profile> cron run autopilot; done' autopilot-listen-<profile>-pr-<N> \
+    while read -r _; do
+      grep -qxF <N> <scratch>/pr-events 2> /dev/null || echo <N> >> <scratch>/pr-events
+      hermes -p <profile> cron run pr-event
+    done' autopilot-listen-<profile>-pr-<N> \
     < /dev/null > <scratch>/listen-<N>.log 2>&1 &
   echo $!
   ```
 
   Record `listen:<N>` with the start time. The name `autopilot-listen-<profile>-pr-<N>` ends the command line of every process in the listener, `gh` included (in its `--jq` filter, as a comment), so one `pkill -f` ends all of them; killing only the `sh` would leave `gh` waking checks for a day.
-- **An event only wakes a check.** `cron run` queues the job for the scheduler's next tick, so a burst of events wakes one check, and that check reads the current state as always. A green CI suite wakes nothing. A repeated event, or a comment of your own, costs one check that ends `[SILENT]`.
+- **An event only queues a pull request and wakes the job.** The listener appends `<N>` to `<scratch>/pr-events` (once; a number already queued is not added again) and calls `cron run pr-event`, which queues that job for the scheduler's next tick. A burst of events therefore wakes one run, and that run reads the current state of everything queued, as always. A green CI suite wakes nothing. A repeated event, or a comment of your own, costs one run that ends `[SILENT]`. The `pr-event` job clears what it read (`autopilot-pr-event`), so a number left in the file is one nothing has handled yet.
 - **End a listener** when its pull request is merged or closed: `pkill -f 'autopilot-listen-<profile>-pr-<N>$'`, then delete its key. A listener stops by itself after 23 hours, before GitHub ends its subscription at 24; the next check starts a new one. Events are not replayed, so that check reads the pull request once, as it always does.
 - **Paused:** end every listener when you are paused (`pkill -f autopilot-listen-<profile>-pr-`), and start them again when you resume.
 - **A listener that cannot start** (a `gh` older than 2.108, the account's limit on subscriptions, or a host other than github.com): report it once, and rely on the schedule.
