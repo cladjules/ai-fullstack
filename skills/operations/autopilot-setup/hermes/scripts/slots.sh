@@ -93,10 +93,16 @@ field() {
 # somebody else from one that is gone.
 alive() { ps -p "$1" > /dev/null 2>&1; }
 
-# file_mtime <path>: the path's last-modified time in epoch seconds. BSD stat and GNU stat disagree on
-# the flag, so try both rather than guessing from the platform.
+# file_mtime <path>: the path's last-modified time in epoch seconds. BSD stat and GNU stat disagree on the
+# flag, so try both. GNU first, because BSD stat rejects -c outright while GNU stat accepts -f as "show the
+# filesystem" and prints something that is not a number at all. The answer is checked either way: a caller
+# doing arithmetic on "File: ..." would read its first word as a variable name.
 file_mtime() {
-  stat -f %m -- "$1" 2> /dev/null || stat -c %Y -- "$1" 2> /dev/null || return 1
+  local m
+  for m in "$(stat -c %Y -- "$1" 2> /dev/null)" "$(stat -f %m -- "$1" 2> /dev/null)"; do
+    case "$m" in '' | *[!0-9]*) continue ;; *) printf '%s' "$m"; return 0 ;; esac
+  done
+  return 1
 }
 
 busy=0

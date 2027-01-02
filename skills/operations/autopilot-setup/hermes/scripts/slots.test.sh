@@ -179,6 +179,46 @@ expect 'a locked run still reports the free slots' "$r" 'free	2'
 expect 'a locked run makes no start decision' "$r" "locked	$fixture/held.lock" 'start'
 rm -rf "$fixture/held.lock"
 
+# --- stat on either platform ------------------------------------------------------------------------
+# The stale-lock check needs an mtime, and the two stats disagree: GNU takes -c and treats -f as "show the
+# filesystem", printing text that starts with "File:"; BSD takes -f and rejects -c. Both are faked here,
+# because a wrong answer does not fail loudly — it reaches arithmetic as a word.
+mkgnu() {
+  mkdir -p "$1"
+  cat > "$1/stat" <<'STATEOF'
+#!/usr/bin/env bash
+case "${1-}" in
+  -c) shift 2; printf '%s\n' 946684800 ;;            # GNU: -c %Y works
+  -f) shift 2; printf '  File: "%s"\n' "${1-}" ;;     # GNU: -f is the filesystem, and it succeeds
+  *) exit 1 ;;
+esac
+STATEOF
+  chmod +x "$1/stat"
+}
+mkbsd() {
+  mkdir -p "$1"
+  cat > "$1/stat" <<'STATEOF'
+#!/usr/bin/env bash
+case "${1-}" in
+  -f) shift 2; printf '%s\n' 946684800 ;;            # BSD: -f %m works
+  *) printf 'stat: illegal option\n' >&2; exit 1 ;;  # BSD: -c is rejected
+esac
+STATEOF
+  chmod +x "$1/stat"
+}
+mkgnu "$fixture/gnu"
+mkbsd "$fixture/bsd"
+for platform in gnu bsd; do
+  lk="$fixture/$platform.lock"
+  mkdir -p "$lk"
+  out="$(printf '' > "$fixture/state"; printf 'card-build\tcard-S\n' > "$fixture/cands"
+    env -i PATH="$fixture/$platform:$fixture/bin:/usr/bin:/bin" ALIVE="" \
+      bash "$script" --state "$fixture/state" --candidates "$fixture/cands" --lock "$lk" 2>&1)"
+  expect "a stale lock is taken over with $platform stat" "$out" 'start	card-build	card-S' 'locked'
+  expect "no word reaches arithmetic with $platform stat" "$out" 'start' 'unbound variable'
+  rm -rf "$lk"
+done
+
 # --- Arguments --------------------------------------------------------------------------------------
 out="$(env -i PATH="$fixture/bin:/usr/bin:/bin" bash "$script" --help 2>&1)"
 expect '--help explains the output' "$out" 'start   <kind> <item>'
