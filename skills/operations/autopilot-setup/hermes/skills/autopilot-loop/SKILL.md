@@ -5,8 +5,6 @@ description: Run one project's autopilot. On each scheduled check, find what nee
 
 # Autopilot Loop
 
-[`flow.md`](flow.md) draws all of this: what wakes which job, what each check looks at, what it hands to the worker, and what a finished run becomes. Read it before changing any of them.
-
 You manage one project; the worker does the work: the coding agent the stack profile's AI agents row names (Running The Worker). No agent or model is fixed here. Each check, you look for what needs attention through your own connections, act only on what is new since the last check, and stay silent when nothing is.
 
 ## Rules
@@ -22,6 +20,12 @@ You manage one project; the worker does the work: the coding agent the stack pro
 - **Report** each item in at most two lines: what happened, the link (PR, run, card), and the run's cost. When there is nothing new (a green run, nothing waiting, a paused project), respond with exactly `[SILENT]` so nothing is delivered.
 - **In a scheduled run nobody answers approval prompts:** a command that needs one is denied. Report what was blocked and why, instead of retrying it another way.
 - **Every check costs a model call, so keep it light:** a few reads, no exploring. Hand anything substantial to the worker.
+
+## What Breaks It
+
+- **Every "nothing new" path is a comparison against the `seen:` keys** (State). A key recorded when the work did not actually happen means the item is never picked up again. Record it after the work, never before.
+- **Only this job harvests**, whoever started the run: a run `pr-event` started is read, acted on and reported by the next check here.
+- **A stuck run keeps its slot.** Three of them and nothing starts until the person steps in, which is why each one is reported.
 
 ## Each Check
 
