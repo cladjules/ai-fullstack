@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="The autopilot's jobs: every 15 minutes autopilot reads the board, cards, last night's run, auto-merge, and every run's result; about a minute after a pull-request event, pr-event handles your review comment, failing CI, and a pull request with no review; hourly, error-triage groups production errors by cause; daily at 06:00, daily-checks runs browser and load tests and the scans; daily at 07:00, dependency-triage reads new advisories; Mondays, review-eval scores how the agents did; monthly, maintenance checks database health and indexes. Every job hands its work to the worker, the coding agent you name, which opens a pull request reviewed by models that did not write it, and you merge and deploy.">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1020"/>
+      <stop offset="1" stop-color="#141A3A"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#4C5A85"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="560" rx="24" fill="url(#bg)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="40" y="54" font-size="28" font-weight="800" fill="#FFFFFF">The autopilot's jobs</text>
+    <text x="40" y="82" font-size="15" fill="#9AA4BF">One Hermes job per kind of work. Each hands the work to the worker and reports back; none of them merges or deploys.</text>
+
+    <!-- job rows: trigger, name, what it covers -->
+    <g>
+      <!-- every 15 min -->
+      <rect x="40" y="108" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="40" y="108" width="5" height="54" rx="2.5" fill="#60A5FA"/>
+      <text x="62" y="133" font-size="14" font-weight="800" fill="#60A5FA">every 15 min</text>
+      <text x="62" y="152" font-size="12" fill="#6F7B9E">the clock</text>
+      <text x="212" y="133" font-size="16" font-weight="800" fill="#FFFFFF">autopilot</text>
+      <text x="212" y="152" font-size="13" fill="#9AA4BF">the board, cards, last night's run, auto-merge, every run's result</text>
+
+      <!-- pull-request event -->
+      <rect x="40" y="170" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="40" y="170" width="5" height="54" rx="2.5" fill="#F5B544"/>
+      <text x="62" y="195" font-size="14" font-weight="800" fill="#F5B544">about 1 min</text>
+      <text x="62" y="214" font-size="12" fill="#6F7B9E">a PR event</text>
+      <text x="212" y="195" font-size="16" font-weight="800" fill="#FFFFFF">pr-event</text>
+      <text x="212" y="214" font-size="13" fill="#9AA4BF">your review comment, failing CI, a pull request with no review</text>
+
+      <!-- hourly -->
+      <rect x="40" y="232" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="40" y="232" width="5" height="54" rx="2.5" fill="#F472B6"/>
+      <text x="62" y="257" font-size="14" font-weight="800" fill="#F472B6">hourly</text>
+      <text x="62" y="276" font-size="12" fill="#6F7B9E">the clock</text>
+      <text x="212" y="257" font-size="16" font-weight="800" fill="#FFFFFF">error-triage</text>
+      <text x="212" y="276" font-size="13" fill="#9AA4BF">production errors, grouped by cause</text>
+
+      <!-- daily 06:00 -->
+      <rect x="40" y="294" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="40" y="294" width="5" height="54" rx="2.5" fill="#22D3EE"/>
+      <text x="62" y="319" font-size="14" font-weight="800" fill="#22D3EE">daily 06:00</text>
+      <text x="62" y="338" font-size="12" fill="#6F7B9E">the clock</text>
+      <text x="212" y="319" font-size="16" font-weight="800" fill="#FFFFFF">daily-checks</text>
+      <text x="212" y="338" font-size="13" fill="#9AA4BF">browser and load tests, the dependency audit, the secret sweep</text>
+
+      <!-- daily 07:00 -->
+      <rect x="40" y="356" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="40" y="356" width="5" height="54" rx="2.5" fill="#34D399"/>
+      <text x="62" y="381" font-size="14" font-weight="800" fill="#34D399">daily 07:00</text>
+      <text x="62" y="400" font-size="12" fill="#6F7B9E">the clock</text>
+      <text x="212" y="381" font-size="16" font-weight="800" fill="#FFFFFF">dependency-triage</text>
+      <text x="212" y="400" font-size="13" fill="#9AA4BF">new advisories, fixed or accepted with a date</text>
+
+      <!-- weekly -->
+      <rect x="40" y="418" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="40" y="418" width="5" height="54" rx="2.5" fill="#A78BFA"/>
+      <text x="62" y="443" font-size="14" font-weight="800" fill="#A78BFA">Mondays</text>
+      <text x="62" y="462" font-size="12" fill="#6F7B9E">the clock</text>
+      <text x="212" y="443" font-size="16" font-weight="800" fill="#FFFFFF">review-eval</text>
+      <text x="212" y="462" font-size="13" fill="#9AA4BF">how the agents actually did, and the rules that should change</text>
+
+      <!-- monthly -->
+      <rect x="40" y="480" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="40" y="480" width="5" height="54" rx="2.5" fill="#F59E9E"/>
+      <text x="62" y="505" font-size="14" font-weight="800" fill="#F59E9E">monthly</text>
+      <text x="62" y="524" font-size="12" fill="#6F7B9E">the clock</text>
+      <text x="212" y="505" font-size="16" font-weight="800" fill="#FFFFFF">maintenance</text>
+      <text x="212" y="524" font-size="13" fill="#9AA4BF">database health, slow queries, and the indexes that are missing</text>
+    </g>
+
+    <!-- every job converges on the worker -->
+    <path d="M740 135H772M740 197H772M740 259H772M740 321H772M740 383H772M740 445H772M740 507H772" stroke="#26304F" stroke-width="1.5"/>
+    <path d="M772 135V507" stroke="#26304F" stroke-width="1.5"/>
+    <path d="M772 168H812" stroke="#4C5A85" stroke-width="2" marker-end="url(#arrow)"/>
+
+    <!-- worker, pull request, you -->
+    <g>
+      <rect x="820" y="108" width="340" height="120" rx="14" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="820" y="108" width="340" height="5" rx="2.5" fill="#60A5FA"/>
+      <text x="842" y="146" font-size="17" font-weight="800" fill="#FFFFFF">the worker</text>
+      <text x="842" y="170" font-size="13" fill="#9AA4BF">the coding agent you name, headless,</text>
+      <text x="842" y="189" font-size="13" fill="#9AA4BF">in the background, in its own worktree.</text>
+      <text x="842" y="212" font-size="13" fill="#6F7B9E">up to 3 at once, each with a spend cap</text>
+
+      <path d="M990 228V262" stroke="#4C5A85" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <rect x="820" y="268" width="340" height="104" rx="14" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="820" y="268" width="340" height="5" rx="2.5" fill="#A78BFA"/>
+      <text x="842" y="306" font-size="17" font-weight="800" fill="#FFFFFF">a pull request</text>
+      <text x="842" y="330" font-size="13" fill="#9AA4BF">reviewed by models that did not</text>
+      <text x="842" y="349" font-size="13" fill="#9AA4BF">write it, never approved by them</text>
+
+      <path d="M990 372V406" stroke="#4C5A85" stroke-width="2" marker-end="url(#arrow)"/>
+
+      <rect x="820" y="412" width="340" height="122" rx="14" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+      <rect x="820" y="412" width="340" height="5" rx="2.5" fill="#34D399"/>
+      <text x="842" y="450" font-size="17" font-weight="800" fill="#FFFFFF">you</text>
+      <text x="842" y="474" font-size="13" fill="#9AA4BF">read the review, comment, merge,</text>
+      <text x="842" y="493" font-size="13" fill="#9AA4BF">and deploy. A comment is answered</text>
+      <text x="842" y="512" font-size="13" fill="#6F7B9E">in about a minute, not at the next check</text>
+    </g>
+  </g>
+</svg>
