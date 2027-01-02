@@ -53,6 +53,7 @@ Within the PR, order the work: reachable, production, and exploitable first; pro
 
 - One branch and one PR for all the security changes of a run, with the lockfile updated and the tests run.
 - The PR description carries the triage table (see Output).
+- **A `fix:` PR that changes only manifests and lockfiles carries `Tests: not needed - <reason>`.** The fail-first gate asks a `fix:` PR for a test that fails against the base and passes with the change; a version bump has no code to write one against, so without that line the gate fails a PR that cannot satisfy it, and the advisory stays unpatched while every other PR goes red behind it. The reason names what changed: `Tests: not needed - a lockfile patch for GHSA-xxxx, no code change to assert against`. A bump that also changes code does not use the line: that code gets its regression test as usual.
 - One line goes to the job-reports channel the stack profile names, for example "2 findings: 1 fixed in PR #41, 1 accepted until 1 March. Safe to merge: #41, Dependabot #43". When that channel is `later` or `none`, the line goes only in the PR description.
 - A daily run cannot ask. When it is unsure, for example whether an endpoint is public, it takes the safer path: the fix when one exists, otherwise a 14-day acceptance marked "needs your call" in the PR.
 
