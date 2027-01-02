@@ -198,13 +198,13 @@ Up to 3 worker runs go at once for this project (the Limits number), counted acr
 
 ## Events
 
-Between checks, GitHub wakes you for your own pull requests: a review, a comment, a CI run that did not pass, a conflict, a push to the head, or the pull request being merged or closed is handled within about a minute, not at the next check. A push matters because it invalidates what the last check decided about that commit: the review you posted reviewed it, and a `would-merge:<rule>` label was set on it (Review Run, Auto-Merge Rules). Cards, the daily run, and production errors send no events, so they stay on the schedule.
+Between checks, GitHub wakes you for your own pull requests: a review, a comment, a CI run that did not pass, or a conflict is handled within about a minute, not at the next check. Cards, the daily run, and production errors send no events, so they stay on the schedule.
 
 - **Listen to each open pull request of yours** (the `agent` label) that has no live listener (`pgrep -f 'autopilot-listen-<profile>-pr-<N>$'` finds none): start one in the background, like a run, but outside the run limit.
 
   ```bash
   nohup sh -c 'gh event listen --resource <pr-url> --follow --timeout 23h \
-    --event com.github.pull_request.review.submitted.v1,com.github.pull_request.comment.created.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.merge_conflict.v1,com.github.pull_request.head.changed.v1,com.github.pull_request.state.changed.v1 \
+    --event com.github.pull_request.review.submitted.v1,com.github.pull_request.comment.created.v1,com.github.pull_request.check_suite.status.changed.v1,com.github.pull_request.merge_conflict.v1 \
     --jq "select(.data.conclusion != \"success\") | .type # autopilot-listen-<profile>-pr-<N>" |
     while read -r _; do hermes -p <profile> cron run autopilot; done' autopilot-listen-<profile>-pr-<N> \
     < /dev/null > <scratch>/listen-<N>.log 2>&1 &
