@@ -22,7 +22,7 @@ This repository is public. Never write a personal name or email address, or the 
 - Use `skills/operations/infra-review/SKILL.md` to review infrastructure availability, multi-AZ redundancy, backup and restore, failover, and scaling limits (AWS in depth), and for the IaC rules a review applies when a diff touches infrastructure code.
 - Use `skills/operations/maintenance/SKILL.md` for the periodic health pass: database performance and indexes (guided step by step when there is no database access), and the other skills' recurring checks.
 - Use `skills/operations/autopilot-setup/SKILL.md` to set up, check, pause, update, or remove a project's autopilot: a Hermes Agent profile that watches the project and hands each item to Claude Code with these skills.
-- Use `skills/operations/dependency-triage/SKILL.md` to triage dependency findings (Dependabot alerts, or an OSV-Scanner scan) into fix or acceptance PRs, and on a manual run to open the routine-updates PR.
+- Use `skills/operations/dependency-triage/SKILL.md` to triage dependency findings (Dependabot alerts, or an OSV-Scanner scan) into fix or acceptance PRs, to act on a Dependabot PR whose CI fails, and on a manual run to open the routine-updates PR.
 - Use `skills/operations/release/SKILL.md` to version, draft notes, tag, and publish a release.
 - Use `skills/testing/e2e-testing/SKILL.md` for browser E2E specs, with their accessibility checks, and cross-system verification plans.
 - Use `skills/testing/load-testing/SKILL.md` for load, stress, spike, soak, capacity, or hybrid browser/protocol testing.

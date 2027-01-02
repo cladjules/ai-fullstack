@@ -1,6 +1,6 @@
 ---
 name: dependency-triage
-description: Act on dependency security findings and keep packages current. Reads Dependabot alerts (or scans the lockfiles with OSV-Scanner when Dependabot is off), judges each finding by reachability and exploitability, and opens one PR with fixes, major-upgrade notes, removals, or dated acceptances. A manual run also opens a second PR with the patch and minor updates Dependabot has not covered. Runs daily from CI when there are new findings or expired acceptances (an agent started by the daily job), or when the user asks. Never merges on its own: a manual run offers to merge the PRs that pass its safe-to-merge check, its own and Dependabot's, and merges only the ones the user confirms. Use when triaging dependency alerts, planning dependency upgrades, or keeping a lockfile healthy.
+description: Act on dependency security findings and keep packages current. Reads Dependabot alerts (or scans the lockfiles with OSV-Scanner when Dependabot is off), judges each finding by reachability and exploitability, and opens one PR with fixes, major-upgrade notes, removals, or dated acceptances. A manual run also opens a second PR with the patch and minor updates Dependabot has not covered. Runs daily from CI when there are new findings or expired acceptances (an agent started by the daily job), or when the user asks. Never merges on its own: a manual run offers to merge the PRs that pass its safe-to-merge check, its own and Dependabot's, and merges only the ones the user confirms. A Dependabot PR whose CI fails is triaged rather than pushed to, since its branch is force-pushed on every rebase: an inherited failure is reported, and one the bump caused is superseded by an agent PR that does the bump and the code change together. Use when triaging dependency alerts, planning dependency upgrades, or keeping a lockfile healthy.
 ---
 
 # Dependency Triage
@@ -67,6 +67,17 @@ After the security PR:
 5. Open the second PR. Keep it separate from the security PR, so the security fix can merge fast.
 
 The daily run stays security only. Routine updates arrive through Dependabot (or Renovate) on their schedule, and the monthly `maintenance` pass lists the majors behind and anything Dependabot skipped.
+
+## Superseding A Dependabot Pull Request
+
+A Dependabot pull request whose CI fails is triaged, never pushed to: Dependabot force-pushes that branch on every rebase, so a commit of yours is lost without a trace. The autopilot hands you the ones it finds (`autopilot-loop`, What To Do); a manual run finds them with `gh pr list --author app/dependabot --json number,statusCheckRollup`.
+
+1. **Decide whose failure it is.** Run the same check against the base branch, or look at whether it fails on unrelated open pull requests too. A check that is already red on the base is **inherited**: report the cause and the pull request that fixes it, and leave Dependabot's alone. Fixing it here would hide a problem that belongs to the base branch.
+2. **A failure the bump caused** (green on the base, red only here) is a real incompatibility: the new version needs a code change. That is work for a pull request of your own, because Dependabot cannot write it.
+3. **Supersede it.** On your own branch, apply the same version change and the code it needs, with a test that covers the behaviour that broke. Open it with the `agent` label, name the advisory or version in the body, and link Dependabot's pull request (`Supersedes #N`). Never close Dependabot's yourself: say in your body that it can be closed once yours merges, and let the person do it.
+4. **A bump that cannot be made to work** (the new version drops something the project needs, or the fix is a major rewrite) is not superseded. Record it in the accepted-risk file with its reason and date, as for any finding, and say in the report what the project would have to change.
+
+A bump whose only failure is a flake is retried once (`gh run rerun --failed`) before any of this.
 
 ## Offer To Merge (Manual Runs Only)
 
