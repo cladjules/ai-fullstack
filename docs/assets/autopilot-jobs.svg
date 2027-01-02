@@ -1,107 +1,113 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="The autopilot's jobs: every 15 minutes autopilot reads the board, cards, last night's run, auto-merge, and every run's result; about a minute after a pull-request event, pr-event handles your review comment, failing CI, and a pull request with no review; hourly, error-triage groups production errors by cause; daily at 06:00, daily-checks runs browser and load tests and the scans; daily at 07:00, dependency-triage reads new advisories; Mondays, review-eval scores how the agents did; monthly, maintenance checks database health and indexes. Every job hands its work to the worker, the coding agent you name, which opens a pull request reviewed by models that did not write it, and you merge and deploy.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 792" width="1200" height="792" role="img" aria-label="What the autopilot does. When you move a card to Approved, it builds it from the plan, writing the code, the browser test, the load scenario and the alarms together, and you get a pull request reviewed by other models. When you add a card with no plan, it writes a plan and comments it on the card, and waits for you to approve it. When you comment on its pull request, it changes the code and replies in each thread within about a minute. When CI fails on its pull request, it reads the failed checks, fixes the cause and pushes, never weakening a test. When it opens a pull request, several models that did not write it review it and one merged review is posted, and the findings wait for you. When last night's test run fails, it decides regression, flake or environment and opens a fix with a regression test. Every hour it groups production errors by cause and opens a fix pull request, a configuration step or a missing-alarm follow-up, reporting a P1 at once. Every day it triages new advisories into a fix or a dated acceptance, and triages a failing Dependabot pull request by whether the bump caused it. Every month it checks database health and proposes the indexes that are missing. Small green pull requests are only marked, or offered in one daily batch; nothing merges or deploys without you.">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#0B1020"/>
       <stop offset="1" stop-color="#141A3A"/>
     </linearGradient>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="#4C5A85"/>
     </marker>
   </defs>
-  <rect width="1200" height="560" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="792" rx="24" fill="url(#bg)"/>
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-    <text x="40" y="54" font-size="28" font-weight="800" fill="#FFFFFF">The autopilot's jobs</text>
-    <text x="40" y="82" font-size="15" fill="#9AA4BF">One Hermes job per kind of work. Each hands the work to the worker and reports back; none of them merges or deploys.</text>
+    <text x="40" y="54" font-size="28" font-weight="800" fill="#FFFFFF">What the autopilot does</text>
+    <text x="40" y="82" font-size="15" fill="#9AA4BF">It never merges, never deploys, and never pushes to a branch that is not its own. Everything below ends with you.</text>
 
-    <!-- job rows: trigger, name, what it covers -->
-    <g>
-      <!-- every 15 min -->
-      <rect x="40" y="108" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="40" y="108" width="5" height="54" rx="2.5" fill="#60A5FA"/>
-      <text x="62" y="133" font-size="14" font-weight="800" fill="#60A5FA">every 15 min</text>
-      <text x="62" y="152" font-size="12" fill="#6F7B9E">the clock</text>
-      <text x="212" y="133" font-size="16" font-weight="800" fill="#FFFFFF">autopilot</text>
-      <text x="212" y="152" font-size="13" fill="#9AA4BF">the board, cards, last night's run, auto-merge, every run's result</text>
-
-      <!-- pull-request event -->
-      <rect x="40" y="170" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="40" y="170" width="5" height="54" rx="2.5" fill="#F5B544"/>
-      <text x="62" y="195" font-size="14" font-weight="800" fill="#F5B544">about 1 min</text>
-      <text x="62" y="214" font-size="12" fill="#6F7B9E">a PR event</text>
-      <text x="212" y="195" font-size="16" font-weight="800" fill="#FFFFFF">pr-event</text>
-      <text x="212" y="214" font-size="13" fill="#9AA4BF">your review comment, failing CI, a pull request with no review</text>
-
-      <!-- hourly -->
-      <rect x="40" y="232" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="40" y="232" width="5" height="54" rx="2.5" fill="#F472B6"/>
-      <text x="62" y="257" font-size="14" font-weight="800" fill="#F472B6">hourly</text>
-      <text x="62" y="276" font-size="12" fill="#6F7B9E">the clock</text>
-      <text x="212" y="257" font-size="16" font-weight="800" fill="#FFFFFF">error-triage</text>
-      <text x="212" y="276" font-size="13" fill="#9AA4BF">production errors, grouped by cause</text>
-
-      <!-- daily 06:00 -->
-      <rect x="40" y="294" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="40" y="294" width="5" height="54" rx="2.5" fill="#22D3EE"/>
-      <text x="62" y="319" font-size="14" font-weight="800" fill="#22D3EE">daily 06:00</text>
-      <text x="62" y="338" font-size="12" fill="#6F7B9E">the clock</text>
-      <text x="212" y="319" font-size="16" font-weight="800" fill="#FFFFFF">daily-checks</text>
-      <text x="212" y="338" font-size="13" fill="#9AA4BF">browser and load tests, the dependency audit, the secret sweep</text>
-
-      <!-- daily 07:00 -->
-      <rect x="40" y="356" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="40" y="356" width="5" height="54" rx="2.5" fill="#34D399"/>
-      <text x="62" y="381" font-size="14" font-weight="800" fill="#34D399">daily 07:00</text>
-      <text x="62" y="400" font-size="12" fill="#6F7B9E">the clock</text>
-      <text x="212" y="381" font-size="16" font-weight="800" fill="#FFFFFF">dependency-triage</text>
-      <text x="212" y="400" font-size="13" fill="#9AA4BF">new advisories, fixed or accepted with a date</text>
-
-      <!-- weekly -->
-      <rect x="40" y="418" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="40" y="418" width="5" height="54" rx="2.5" fill="#A78BFA"/>
-      <text x="62" y="443" font-size="14" font-weight="800" fill="#A78BFA">Mondays</text>
-      <text x="62" y="462" font-size="12" fill="#6F7B9E">the clock</text>
-      <text x="212" y="443" font-size="16" font-weight="800" fill="#FFFFFF">review-eval</text>
-      <text x="212" y="462" font-size="13" fill="#9AA4BF">how the agents actually did, and the rules that should change</text>
-
-      <!-- monthly -->
-      <rect x="40" y="480" width="700" height="54" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="40" y="480" width="5" height="54" rx="2.5" fill="#F59E9E"/>
-      <text x="62" y="505" font-size="14" font-weight="800" fill="#F59E9E">monthly</text>
-      <text x="62" y="524" font-size="12" fill="#6F7B9E">the clock</text>
-      <text x="212" y="505" font-size="16" font-weight="800" fill="#FFFFFF">maintenance</text>
-      <text x="212" y="524" font-size="13" fill="#9AA4BF">database health, slow queries, and the indexes that are missing</text>
+    <g font-size="11" font-weight="800" fill="#6F7B9E" letter-spacing="1.2">
+      <text x="40" y="118">WHAT HAPPENS</text>
+      <text x="340" y="118">WHAT IT DOES</text>
+      <text x="812" y="118">WHAT YOU GET</text>
     </g>
+    <path d="M40 128H1160" stroke="#26304F" stroke-width="1"/>
 
-    <!-- every job converges on the worker -->
-    <path d="M740 135H772M740 197H772M740 259H772M740 321H772M740 383H772M740 445H772M740 507H772" stroke="#26304F" stroke-width="1.5"/>
-    <path d="M772 135V507" stroke="#26304F" stroke-width="1.5"/>
-    <path d="M772 168H812" stroke="#4C5A85" stroke-width="2" marker-end="url(#arrow)"/>
+    <!-- row 1: approved card -->
+    <rect x="40" y="142" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="142" width="4" height="62" rx="2" fill="#60A5FA"/>
+    <text x="60" y="170" font-size="14" font-weight="700" fill="#FFFFFF">you approve a card</text>
+    <text x="60" y="190" font-size="11" fill="#6F7B9E">the board · every 15 min</text>
+    <text x="340" y="170" font-size="13" fill="#C7D0E8">builds it from the plan: the code, the browser test, the load</text>
+    <text x="340" y="190" font-size="13" fill="#C7D0E8">scenario and the alarms written together by parallel agents</text>
+    <path d="M780 173H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="180" font-size="13" fill="#9AA4BF">a pull request, linked on the card</text>
 
-    <!-- worker, pull request, you -->
-    <g>
-      <rect x="820" y="108" width="340" height="120" rx="14" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="820" y="108" width="340" height="5" rx="2.5" fill="#60A5FA"/>
-      <text x="842" y="146" font-size="17" font-weight="800" fill="#FFFFFF">the worker</text>
-      <text x="842" y="170" font-size="13" fill="#9AA4BF">the coding agent you name, headless,</text>
-      <text x="842" y="189" font-size="13" fill="#9AA4BF">in the background, in its own worktree.</text>
-      <text x="842" y="212" font-size="13" fill="#6F7B9E">up to 3 at once, each with a spend cap</text>
+    <!-- row 2: card with no plan -->
+    <rect x="40" y="212" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="212" width="4" height="62" rx="2" fill="#60A5FA"/>
+    <text x="60" y="240" font-size="14" font-weight="700" fill="#FFFFFF">you add a card, no plan</text>
+    <text x="60" y="260" font-size="11" fill="#6F7B9E">the board · every 15 min</text>
+    <text x="340" y="240" font-size="13" fill="#C7D0E8">reads the codebase and writes a plan: the phases, the contract</text>
+    <text x="340" y="260" font-size="13" fill="#C7D0E8">between them, the journeys to test, the ways it can fail</text>
+    <path d="M780 243H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="250" font-size="13" fill="#9AA4BF">a plan on the card, waiting for you</text>
 
-      <path d="M990 228V262" stroke="#4C5A85" stroke-width="2" marker-end="url(#arrow)"/>
+    <!-- row 3: your comment -->
+    <rect x="40" y="282" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="282" width="4" height="62" rx="2" fill="#F5B544"/>
+    <text x="60" y="310" font-size="14" font-weight="700" fill="#FFFFFF">you comment on its PR</text>
+    <text x="60" y="330" font-size="11" fill="#F5B544">a GitHub event · not the clock</text>
+    <text x="340" y="310" font-size="13" fill="#C7D0E8">checks the branch out, makes the change you asked for,</text>
+    <text x="340" y="330" font-size="13" fill="#C7D0E8">replies in each thread naming the commit, and pushes</text>
+    <path d="M780 313H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="320" font-size="13" fill="#9AA4BF">an answer in about a minute</text>
 
-      <rect x="820" y="268" width="340" height="104" rx="14" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="820" y="268" width="340" height="5" rx="2.5" fill="#A78BFA"/>
-      <text x="842" y="306" font-size="17" font-weight="800" fill="#FFFFFF">a pull request</text>
-      <text x="842" y="330" font-size="13" fill="#9AA4BF">reviewed by models that did not</text>
-      <text x="842" y="349" font-size="13" fill="#9AA4BF">write it, never approved by them</text>
+    <!-- row 4: CI fails -->
+    <rect x="40" y="352" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="352" width="4" height="62" rx="2" fill="#F5B544"/>
+    <text x="60" y="380" font-size="14" font-weight="700" fill="#FFFFFF">CI fails on its PR</text>
+    <text x="60" y="400" font-size="11" fill="#F5B544">a GitHub event · not the clock</text>
+    <text x="340" y="380" font-size="13" fill="#C7D0E8">reads the failed checks and the logs, fixes the cause,</text>
+    <text x="340" y="400" font-size="13" fill="#C7D0E8">resolves conflicts with the base. Never weakens a test</text>
+    <path d="M780 383H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="390" font-size="13" fill="#9AA4BF">a green build, or "stuck" once</text>
 
-      <path d="M990 372V406" stroke="#4C5A85" stroke-width="2" marker-end="url(#arrow)"/>
+    <!-- row 5: review -->
+    <rect x="40" y="422" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="422" width="4" height="62" rx="2" fill="#A78BFA"/>
+    <text x="60" y="450" font-size="14" font-weight="700" fill="#FFFFFF">it opens a PR</text>
+    <text x="60" y="470" font-size="11" fill="#6F7B9E">its own work</text>
+    <text x="340" y="450" font-size="13" fill="#C7D0E8">several models that did not write it review it at once; the</text>
+    <text x="340" y="470" font-size="13" fill="#C7D0E8">findings are merged, agreed ones first, into one review</text>
+    <path d="M780 453H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="460" font-size="13" fill="#9AA4BF">one review. Findings wait for you</text>
 
-      <rect x="820" y="412" width="340" height="122" rx="14" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
-      <rect x="820" y="412" width="340" height="5" rx="2.5" fill="#34D399"/>
-      <text x="842" y="450" font-size="17" font-weight="800" fill="#FFFFFF">you</text>
-      <text x="842" y="474" font-size="13" fill="#9AA4BF">read the review, comment, merge,</text>
-      <text x="842" y="493" font-size="13" fill="#9AA4BF">and deploy. A comment is answered</text>
-      <text x="842" y="512" font-size="13" fill="#6F7B9E">in about a minute, not at the next check</text>
-    </g>
+    <!-- row 6: nightly -->
+    <rect x="40" y="492" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="492" width="4" height="62" rx="2" fill="#22D3EE"/>
+    <text x="60" y="520" font-size="14" font-weight="700" fill="#FFFFFF">last night's run failed</text>
+    <text x="60" y="540" font-size="11" fill="#6F7B9E">every day · 06:00</text>
+    <text x="340" y="520" font-size="13" fill="#C7D0E8">decides regression, flake, or environment — and only a</text>
+    <text x="340" y="540" font-size="13" fill="#C7D0E8">regression gets a fix, with a test that fails before it</text>
+    <path d="M780 523H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="530" font-size="13" fill="#9AA4BF">a fix PR, or a short write-up</text>
+
+    <!-- row 7: production -->
+    <rect x="40" y="562" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="562" width="4" height="62" rx="2" fill="#F472B6"/>
+    <text x="60" y="590" font-size="14" font-weight="700" fill="#FFFFFF">production throws errors</text>
+    <text x="60" y="610" font-size="11" fill="#6F7B9E">every hour</text>
+    <text x="340" y="590" font-size="13" fill="#C7D0E8">groups them by cause, finds each one in the code, and says</text>
+    <text x="340" y="610" font-size="13" fill="#C7D0E8">which alarm should have caught it and did not</text>
+    <path d="M780 593H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="600" font-size="13" fill="#9AA4BF">a fix PR; a P1 reported at once</text>
+
+    <!-- row 8: dependencies -->
+    <rect x="40" y="632" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="632" width="4" height="62" rx="2" fill="#34D399"/>
+    <text x="60" y="660" font-size="14" font-weight="700" fill="#FFFFFF">a new advisory lands</text>
+    <text x="60" y="680" font-size="11" fill="#6F7B9E">every day · 07:00</text>
+    <text x="340" y="660" font-size="13" fill="#C7D0E8">judges it by whether your code can reach it; triages a red</text>
+    <text x="340" y="680" font-size="13" fill="#C7D0E8">Dependabot PR by whether the bump caused the failure</text>
+    <path d="M780 663H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="670" font-size="13" fill="#9AA4BF">a patch, or a dated acceptance</text>
+
+    <!-- row 9: learning -->
+    <rect x="40" y="702" width="1120" height="62" rx="12" fill="#141B31" stroke="#26304F" stroke-width="1.5"/>
+    <rect x="40" y="702" width="4" height="62" rx="2" fill="#F59E9E"/>
+    <text x="60" y="730" font-size="14" font-weight="700" fill="#FFFFFF">a bug ships anyway</text>
+    <text x="60" y="750" font-size="11" fill="#6F7B9E">weekly · monthly</text>
+    <text x="340" y="730" font-size="13" fill="#C7D0E8">traces it to the PR that introduced it, finds why the agent</text>
+    <text x="340" y="750" font-size="13" fill="#C7D0E8">missed it, and proposes the rule that would have caught it</text>
+    <path d="M780 733H804" stroke="#4C5A85" stroke-width="1.5" marker-end="url(#ar)"/>
+    <text x="812" y="740" font-size="13" fill="#9AA4BF">a scorecard, and a better rule</text>
   </g>
 </svg>
