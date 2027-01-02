@@ -69,6 +69,23 @@ GitHub Actions runs the checks that need no AI agent. Everything an agent does r
 
 [Hermes Agent](https://github.com/NousResearch/hermes-agent) is an open-source, always-on agent runtime from Nous Research. ai-fullstack ships a ready-made Hermes profile: install it once per project and it runs the loop for you. Hermes keeps the schedule and talks to you; the coding agent you name does the work (Claude Code, Codex, Hermes's own model, or another), with these skills and the guard. No model is fixed.
 
+```mermaid
+flowchart LR
+  B["📋 a card on your board"] --> AP
+  N["🌙 last night's test run"] --> AP["⏱️ <b>autopilot</b><br/>every 15 min"]
+  C["💬 your review comment<br/>🔴 failing CI"] --> PE["⚡ <b>pr-event</b><br/>about a minute"]
+  E["🔥 production errors"] --> ET["🚨 <b>error-triage</b><br/>hourly"]
+  AP --> W["🤖 <b>the worker</b><br/>the coding agent you name"]
+  PE --> W
+  ET --> W
+  W --> PR["🔀 a pull request<br/>reviewed by models that did not write it"]
+  PR --> U["👤 <b>you</b> merge and deploy"]
+  W -.->|"its result"| AP
+```
+
+Hermes keeps the clock and talks to you. The worker does every bit of the work, in the background, in its
+own worktree. Nothing merges or deploys without you.
+
 - 📋 **Your board drives it.** A card in Ready that carries a plan (steps or acceptance criteria) is built into a pull request. A card without one gets a plan for you to approve. Trello, Jira, Linear, or any tracker it can connect to.
 - 🧩 **It builds a journey in parallel.** One agent writes the code while others write the browser test, the load test, and the alarms from the same plan; then the queries, the docs, and the security of the change are checked against the code.
 - 💬 **It answers your review.** Comment on its pull request: within about a minute it makes the change and replies in the thread. It listens to its pull requests for reviews, comments, failing CI, and conflicts instead of waiting for the next check.

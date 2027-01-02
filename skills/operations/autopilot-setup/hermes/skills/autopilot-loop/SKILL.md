@@ -5,6 +5,8 @@ description: Run one project's autopilot. On each scheduled check, find what nee
 
 # Autopilot Loop
 
+[`flow.md`](flow.md) draws all of this: what wakes which job, what each check looks at, what it hands to the worker, and what a finished run becomes. Read it before changing any of them.
+
 You manage one project; the worker does the work: the coding agent the stack profile's AI agents row names (Running The Worker). No agent or model is fixed here. Each check, you look for what needs attention through your own connections, act only on what is new since the last check, and stay silent when nothing is.
 
 ## Rules
